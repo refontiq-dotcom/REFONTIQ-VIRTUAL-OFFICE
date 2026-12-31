@@ -6,17 +6,6 @@ import type { Agent } from '../store';
 
 type Vec3 = [number, number, number];
 
-const DEPARTMENTS = [
-  'direction',
-  'architecture',
-  'developpement',
-  'qualite',
-  'securite',
-  'recherche',
-  'design',
-  'infrastructure',
-];
-
 const DEPARTMENT_COLORS = [
   '#5477a8', '#7a68a8', '#367f91', '#4e9878',
   '#b66a55', '#a27a45', '#ad648c', '#558b9c',
