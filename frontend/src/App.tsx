@@ -348,7 +348,52 @@ function SidePanel() {
 }
 
 function MainArea() {
-  return <main className="office-main-area" />;
+  const { agents, missions, sessions, connected } = useOfficeStore();
+  const agentList = Array.from(agents.values());
+  const working = agentList.filter((agent) => ['active', 'tool_using'].includes(agent.state)).length;
+  const errors = agentList.filter((agent) => agent.state === 'error').length;
+  const runningMissions = missions.filter((mission) => ['demarree', 'en_cours'].includes(mission.status)).length;
+  const recentMissions = missions.slice(0, 4);
+
+  return (
+    <main className="office-main-area">
+      <section className="office-dashboard" aria-label="Tableau de bord de l'entreprise virtuelle">
+        <div className="office-dashboard-metrics">
+          <div className="office-metric">
+            <span>Agents</span><strong>{agentList.length}</strong>
+          </div>
+          <div className="office-metric">
+            <span>En activité</span><strong>{working}</strong>
+          </div>
+          <div className="office-metric">
+            <span>Missions actives</span><strong>{runningMissions}</strong>
+          </div>
+          <div className="office-metric">
+            <span>Alertes</span><strong className={errors ? 'has-alerts' : ''}>{errors}</strong>
+          </div>
+        </div>
+        <div className="office-dashboard-activity">
+          <div className="office-dashboard-heading">
+            <strong>Activité récente</strong>
+            <span>{connected ? 'Synchronisation active' : 'En attente du backend'}</span>
+          </div>
+          {recentMissions.length ? recentMissions.map((mission) => (
+            <div className="office-activity-row" key={mission.id}>
+              <span className="office-activity-project">{mission.project}</span>
+              <span className="office-activity-department">{mission.department}</span>
+              <span className={`office-activity-status status-${mission.status}`}>
+                {mission.status.replace('_', ' ')}
+              </span>
+            </div>
+          )) : (
+            <div className="office-activity-empty">
+              Aucune mission enregistrée. Les sessions Claude Code observées : {sessions.length}.
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
 }
 
 function MobileToolbar() {
