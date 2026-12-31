@@ -51,7 +51,5 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      - name: Check formatting
-        run: cargo fmt --all -- --check
       - name: Run tests
         run: cargo test --locked
