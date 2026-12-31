@@ -129,10 +129,10 @@ export function App() {
   };
 
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
+    <div className="office-app">
       <Canvas
         camera={{ position: [60, 55, 70], fov: 45 }}
-        style={{ touchAction: 'none', background: '#1a1a2e' }}
+        className="office-canvas" style={{ touchAction: 'none', background: '#1a1a2e' }}
         onCreated={({ gl }) => console.log('[R3F] Canvas created, gl:', !!gl)}
       >
         <PerspectiveCamera makeDefault position={[60, 55, 70]} />
@@ -158,23 +158,15 @@ export function App() {
 
       {/* UI Overlay - panels latéraux */}
       <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          pointerEvents: 'none',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
+        className="office-overlay"
       >
         <Header connected={connected} />
-        <div style={{ display: 'flex', flex: 1, pointerEvents: 'auto' }}>
+        <div className="office-content">
           <SidePanel />
           <MainArea />
           <DetailPanel />
         </div>
+        <MobileToolbar />
       </div>
     </div>
   );
@@ -195,6 +187,7 @@ const DEPT_COLORS = [
 function Header({ connected }: { connected: boolean }) {
   return (
     <header
+      className="office-header"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -234,6 +227,7 @@ function SidePanel() {
 
   return (
     <aside
+      className="office-side-panel"
       style={{
         width: '280px',
         background: 'rgba(15, 15, 25, 0.95)',
@@ -345,8 +339,17 @@ function SidePanel() {
 }
 
 function MainArea() {
+  return <main className="office-main-area" />;
+}
+
+function MobileToolbar() {
+  const { viewMode, setViewMode, selectedAgentId } = useOfficeStore();
   return (
-    <main style={{ flex: 1 }} />
+    <nav className="office-mobile-toolbar" aria-label="Commandes de navigation">
+      <button type="button" aria-pressed={viewMode === 'isometric'} onClick={() => setViewMode('isometric')}>Vue globale</button>
+      <button type="button" aria-pressed={viewMode === 'immersive'} onClick={() => setViewMode('immersive')}>Immersion</button>
+      <span>{selectedAgentId ? 'Agent sélectionné' : 'Touchez un agent pour ses détails'}</span>
+    </nav>
   );
 }
 
@@ -357,6 +360,7 @@ function DetailPanel() {
   if (!agent) {
     return (
       <aside
+        className="office-detail-panel"
         style={{
           width: '340px',
           background: 'rgba(15, 15, 25, 0.95)',
@@ -376,6 +380,7 @@ function DetailPanel() {
 
   return (
     <aside
+      className="office-detail-panel"
       style={{
         width: '340px',
         background: 'rgba(15, 15, 25, 0.95)',
