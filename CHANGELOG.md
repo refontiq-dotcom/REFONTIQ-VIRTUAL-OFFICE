@@ -133,3 +133,8 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - Ajout d'une interface responsive pour téléphone et tablette, avec commandes tactiles et panneau agent compact.
 - Enrichissement des avatars procéduraux : coiffure, oreilles, yeux, sourcils, nez, bouche, col, cravate et chaussures.
 - Documentation de l'accès mobile et du relais sécurisé requis avant toute exposition réseau.
+
+- Correction de la synchronisation sessions/agents pour appliquer les nouvelles sessions dans la même mise à jour du store.
+- Correction du traitement des événements d'outils : rattachement à la mission par son identifiant, sans le confondre avec un identifiant d'agent.
+- Navigation par département avec sélection d'un agent et affichage du nombre d'agents affectés.
+- Ajout d'une CI GitHub Actions pour vérifier le build, le lint, le formatage Rust et les tests Rust.
