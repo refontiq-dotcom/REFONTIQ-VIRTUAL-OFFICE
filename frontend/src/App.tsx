@@ -18,12 +18,9 @@ export function App() {
     setDepartments,
     setProjects,
     updateAgentState,
-    updateAgentTool,
     updateMission,
     addNotification,
     viewMode,
-    syncSessionsToAgents,
-    updateAgentFromSession,
   } = useOfficeStore();
   const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
   const wsRef = useRef<WebSocket | null>(null);
@@ -62,9 +59,6 @@ export function App() {
         );
         setProjects(discovery.mcp_files?.map((f: { name: string; source: string }) => ({ name: f.name, path: f.source })) || []);
 
-        // PHASE 4: Synchroniser les sessions observées vers les agents
-        syncSessionsToAgents();
-
         // WebSocket temps réel
         wsRef.current = createEventSocket(
           (ev: any) => handleEvent(ev),
@@ -100,8 +94,6 @@ export function App() {
     setDepartments,
     setProjects,
     addNotification,
-    syncSessionsToAgents,
-    updateAgentFromSession,
   ]);
 
   // Gestion des événements WebSocket
@@ -128,7 +120,6 @@ export function App() {
         // Rafraîchir les sessions et synchroniser vers les agents
         api.sessions().then((sessions) => {
           setSessions(sessions);
-          syncSessionsToAgents();
         }).catch(console.error);
         break;
     }
@@ -316,7 +307,6 @@ function SidePanel() {
                   alignItems: 'center',
                   gap: '8px',
                 }}
-                onMouseOver={() => (document.body.style.cursor = 'pointer')}
               >
                 <span
                   style={{
