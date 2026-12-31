@@ -1,0 +1,15 @@
+# Rust
+backend/target/
+
+# Base de données SQLite (regénérée au démarrage du backend)
+backend/data/*.db
+backend/data/*.db-*
+
+# Fichiers d'environnement et secrets
+.env
+.env.*
+
+# Logs et artefacts locaux
+*.log
+frontend/dist/
+.playwright-mcp/
