@@ -128,6 +128,7 @@ export function mapSessionStatusToAgentState(status: string): AgentState {
     case 'waiting': return 'waiting';
     case 'error': return 'error';
     case 'completed': return 'completed';
+    case 'terminee':
     case 'disconnected': return 'disconnected';
     default: return 'unknown';
   }
@@ -214,6 +215,11 @@ function makeStore() {
                 skills: [],
               });
             }
+          }
+          // Les sessions disparues ne laissent pas de personnage fantôme.
+          const live = new Set(sessions.map((x) => x.sessionId));
+          for (const [id, agent] of newAgents) {
+            if (id.startsWith('agent-session-') && !live.has(agent.sessionId ?? '')) newAgents.delete(id);
           }
           return { sessions, agents: newAgents };
         }),

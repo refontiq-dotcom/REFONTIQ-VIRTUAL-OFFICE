@@ -113,12 +113,6 @@ pub async fn create_mission(
 ) -> Result<(StatusCode, Json<CreateMissionAck>), (StatusCode, String)> {
     let app = app.0;
     let perm = body.permission_mode.unwrap_or_else(|| "manual".to_string());
-    // Guard-rail : le backend ne force jamais `bypassPermissions`.
-    let perm = if perm == "bypassPermissions" {
-        "manual".to_string()
-    } else {
-        perm
-    };
     let path = match body.project_path {
         Some(p) if !p.is_empty() => p,
         _ => app
@@ -202,13 +196,7 @@ pub async fn departments() -> Json<Vec<&'static str>> {
 
 pub async fn discovery(app: Extension<Arc<App>>) -> Json<crate::discovery::DiscoveryReport> {
     let app = app.0;
-    let root = projects_root(&app);
-    Json(crate::discovery::run(&app.cfg, &root))
-}
-
-/// Chemin racine des projets (déduit de `claude_home` ? non : de la config).
-fn projects_root(_app: &Arc<App>) -> String {
-    std::env::var("PROJETS_ROOT").unwrap_or_else(|_| "G:\\Projets".to_string())
+    Json(crate::discovery::run(&app.cfg, &app.cfg.projects_root))
 }
 
 #[derive(Deserialize)]
@@ -240,7 +228,7 @@ pub async fn events(app: Extension<Arc<App>>, Query(q): Query<EventsQuery>) -> J
 
 /// WebSocket : diffuse les `OfficeEvent` tant que la connexion est ouverte.
 pub async fn ws_handler(
-    mut ws: WebSocketUpgrade,
+    ws: WebSocketUpgrade,
     app: Extension<Arc<App>>,
 ) -> Result<Response, StatusCode> {
     let bus = app.0.events_bus();
@@ -270,6 +258,8 @@ fn ws_loop(mut socket: WebSocket, bus: Bus) -> impl std::future::Future<Output =
                         }
                     }
                 }
+                // Un client lent perd des événements mais reste connecté.
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                 Err(_) => break,
             }
         }

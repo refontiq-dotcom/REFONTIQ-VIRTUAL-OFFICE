@@ -114,7 +114,7 @@ npx serve dist -p 5173
 $env:OFFICE_DATA_DIR = "G:\Projets\REFONTIQ-VIRTUAL-OFFICE\data"  # Base SQLite
 $env:CLAUDE_HOME = "C:\Users\<vous>\.claude"                         # Config Claude
 $env:CLAUDE_BIN = "C:\Users\<vous>\.local\bin\claude.exe"           # Binaire Claude
-$env:PROJETS_ROOT = "G:\Projets"                                     # Racine projets
+$env:PROJETS_ROOT = "G:\Projets"   # Racine des projets (défaut : <profil>\Projets)
 
 # Frontend (Vite)
 $env:VITE_API_BASE = "http://127.0.0.1:8787/api"
@@ -139,6 +139,8 @@ $env:VITE_API_BASE = "http://127.0.0.1:8787/api"
 - **Pas de `--dangerously-skip-permissions`** : Mode permission choisi par l'utilisateur
 - **Processus isolés** : `kill_on_drop(true)` sur chaque `claude -p`
 - **Aucun secret lu** : Fichiers `.env`, `.mcp.json` (valeurs `env`) jamais accédés
+- **Filtrage local** : en-têtes `Host` et `Origin` étrangers refusés
+- **Modes de permission** : `manual`, `plan`, `acceptEdits` uniquement
 - **Audit trail** : Table `authorizations` en SQLite pour chaque lancement
 
 ## 📡 API Principale
@@ -201,7 +203,6 @@ REFONTIQ-VIRTUAL-OFFICE/
 │   └── dist/                   # Build production
 │
 ├── docs/
-│   └── AUDIT-ENVIRONMENT.md    # Rapport d'audit PHASE 0
 │
 ├── README.md                   # Ce fichier
 ├── CHANGELOG.md                # Historique des versions

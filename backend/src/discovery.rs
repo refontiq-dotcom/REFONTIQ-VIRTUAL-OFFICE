@@ -187,7 +187,7 @@ fn user_mcp_path(cfg: &Config) -> std::path::PathBuf {
     let user = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("C:\\Users\\dukou"));
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
     let _ = cfg;
     user.join(".mcp.json")
 }
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn rapport_se_construit() {
         let cfg = Config::load().unwrap();
-        let rep = run(&cfg, "G:\\Projets");
+        let rep = run(&cfg, &cfg.projects_root);
         // Ne casse pas si les dossiers sont vides ; la structure est valide.
         assert!(rep.scanned_at.ends_with('Z'));
     }

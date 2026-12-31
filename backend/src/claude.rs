@@ -16,13 +16,16 @@
 //!    authentification, sans passer `--dangerously-skip-permissions` ni
 //!    modifier les permissions de l'utilisateur.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::Duration;
 
-use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
-use tokio::process::Command;
+use anyhow::Result;
+use serde::Serialize;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::Notify;
 
 use crate::config::Config;
 use crate::db::Db;
@@ -72,9 +75,15 @@ pub struct ClaudeBridge {
     events: Bus,
     /// Missions actives, par identifiant.
     missions: Arc<std::sync::Mutex<std::collections::HashMap<String, MissionState>>>,
+    /// Signal d'arrêt de chaque mission active.
+    stops: Arc<std::sync::Mutex<std::collections::HashMap<String, Arc<Notify>>>>,
 }
 
-const MAX_TAIL_LINES: usize = 40;
+/// Modes de permission acceptés depuis l'interface.
+pub const PERMISSION_MODES: [&str; 3] = ["manual", "plan", "acceptEdits"];
+
+const MAX_TAIL_LINES: usize = 200;
+const MAX_TAIL_BYTES: u64 = 1_000_000;
 const MAX_OUTPUT_LINES: usize = 200;
 
 impl ClaudeBridge {
@@ -84,13 +93,14 @@ impl ClaudeBridge {
             db,
             events,
             missions: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
+            stops: Default::default(),
         }
     }
 
     /// Initialise les agents découverts dans la base SQLite.
     pub fn populate_discovered_agents(&self) -> anyhow::Result<()> {
         let cfg = self.cfg.clone();
-        let report = crate::discovery::run(&cfg, "G:\\Projets");
+        let report = crate::discovery::run(&cfg, &cfg.projects_root);
         for item in &report.agents {
             if item.kind == "agent" || item.kind == "plugin-agents" {
                 // Pour les agents globaux individuels
@@ -132,6 +142,8 @@ impl ClaudeBridge {
     /// Lecture du registre live : un fichier `.json` par processus de
     /// session actif (créé par Claude Code lui-même).
     pub fn observed_sessions(&self) -> Result<Vec<ObservedSession>> {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_processes();
         let dir = self.cfg.claude_home.join("sessions");
         let mut out = Vec::new();
         if !dir.exists() {
@@ -146,7 +158,7 @@ impl ClaudeBridge {
             if let Ok(raw) = std::fs::read_to_string(&path) {
                 if let Ok(s) = serde_json::from_str::<serde_json::Value>(&raw) {
                     let pid = s.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                    let alive = is_pid_alive(pid);
+                    let alive = pid != 0 && sys.process((pid as usize).into()).is_some();
                     let session_id = s
                         .get("sessionId")
                         .and_then(|v| v.as_str())
@@ -192,7 +204,7 @@ impl ClaudeBridge {
             return (None, 0);
         };
         match std::fs::File::open(&log) {
-            Ok(file) => tail_jsonl_fields(file, log),
+            Ok(file) => tail_jsonl_fields(file),
             Err(_) => (None, 0),
         }
     }
@@ -246,6 +258,9 @@ impl ClaudeBridge {
         permission_mode: &str,
     ) -> Result<MissionState> {
         self.validate_project(project, project_path)?;
+        if !PERMISSION_MODES.contains(&permission_mode) {
+            anyhow::bail!("mode de permission refusé : {permission_mode}");
+        }
         let session_id = uuid::Uuid::new_v4().to_string();
         let state = MissionState {
             id: id.to_string(),
@@ -292,10 +307,13 @@ impl ClaudeBridge {
         missions.insert(id.to_string(), state.clone());
         drop(missions);
 
+        let stop = Arc::new(Notify::new());
+        self.stops.lock().unwrap().insert(id.to_string(), stop.clone());
+
         let bridge = self.clone();
         let spawned_state = state.clone();
         tokio::spawn(async move {
-            bridge.run_mission_process(&session_id, &spawned_state).await;
+            bridge.run_mission_process(&session_id, &spawned_state, stop).await;
         });
         Ok(state)
     }
@@ -315,24 +333,23 @@ impl ClaudeBridge {
     }
 
     /// Exécute le processus `claude -p` et suit sa sortie stream-json.
-    async fn run_mission_process(&self, session_id: &str, state: &MissionState) {
-        let bin = self.cfg.claude_bin.to_string_lossy().to_string();
-        let mut cmd = Command::new(&bin);
+    async fn run_mission_process(&self, session_id: &str, state: &MissionState, stop: Arc<Notify>) {
+        let mut cmd = Command::new(&self.cfg.claude_bin);
         cmd.current_dir(&state.project_path)
-            .arg("-p")
-            .arg("--output-format")
-            .arg("stream-json")
-            .arg("--verbose")
+            .args(["-p", "--output-format", "stream-json", "--verbose"])
             .arg("--include-partial-messages")
-            .arg("--session-id")
-            .arg(session_id)
-            .arg("--permission-mode")
-            .arg(&state.permission_mode)
+            .args(["--session-id", session_id])
+            .args(["--permission-mode", &state.permission_mode])
+            // Tout ce qui suit `--` est du texte, jamais une option.
+            .arg("--")
             .arg(&state.instruction)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        // Groupe de processus dédié : l'arrêt touche aussi les sous-processus.
+        #[cfg(unix)]
+        cmd.process_group(0);
 
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -341,37 +358,70 @@ impl ClaudeBridge {
                 return;
             }
         };
+        self.set_status(&state.id, "en_cours");
 
-        // Lecture de la sortie stream-json ligne par ligne, avant d'attendre
-        // la fin du processus (évite un blocage sur le tampon de pipe).
-        if let Some(mut out) = child.stdout.take() {
-            use tokio::io::{AsyncBufReadExt, BufReader};
-            let mut reader = BufReader::new(out);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line).await {
-                    Ok(0) => break,
-                    Ok(_) => self.push_output(&state.id, &line),
-                    Err(_) => break,
-                }
+        // stdout et stderr sont lus en parallèle pour ne jamais bloquer le processus.
+        let readers = [
+            child.stdout.take().map(|o| self.spawn_reader(&state.id, o)),
+            child.stderr.take().map(|e| self.spawn_reader(&state.id, e)),
+        ];
+
+        let result = tokio::select! {
+            r = child.wait() => Some(r),
+            _ = stop.notified() => None,
+        };
+        let stopped = result.is_none();
+        let result = match result {
+            Some(r) => r,
+            None => {
+                kill_tree(&mut child).await;
+                child.wait().await
+            }
+        };
+        for mut reader in readers.into_iter().flatten() {
+            if tokio::time::timeout(Duration::from_secs(2), &mut reader).await.is_err() {
+                reader.abort();
             }
         }
-
-        match child.wait().await {
+        match result {
             Ok(c) => {
-                let status = if c.success() { "terminee" } else { "echec" };
+                let status = if stopped {
+                    "interrompue"
+                } else if c.success() {
+                    "terminee"
+                } else {
+                    "echec"
+                };
                 let code = c.code();
                 self.finish_mission(&state.id, status, code, &format!("code sortie : {code:?}"));
             }
-            Err(e) => {
-                self.finish_mission(&state.id, "erreur", None, &format!("processus : {e}"));
+            Err(e) => self.finish_mission(&state.id, "erreur", None, &format!("processus : {e}")),
+        }
+    }
+
+    fn spawn_reader<R>(&self, id: &str, stream: R) -> tokio::task::JoinHandle<()>
+    where
+        R: tokio::io::AsyncRead + Unpin + Send + 'static,
+    {
+        let bridge = self.clone();
+        let id = id.to_string();
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stream).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                bridge.push_output(&id, &line);
             }
+        })
+    }
+
+    fn set_status(&self, id: &str, status: &str) {
+        if let Some(ms) = self.missions.lock().unwrap().get_mut(id) {
+            ms.status = status.to_string();
         }
     }
 
     /// Met à jour la mission (mémoire + base + événement) et clôt.
     fn finish_mission(&self, id: &str, status: &str, code: Option<i32>, note: &str) {
+        self.stops.lock().unwrap().remove(id);
         let ended = OfficeEvent::timestamp();
         {
             let mut m = self.missions.lock().unwrap();
@@ -400,64 +450,28 @@ impl ClaudeBridge {
         }
         self.events.publish(OfficeEvent::Mission {
             mission_id: id.to_string(),
-            project: String::new(),
+            project: self
+                .missions
+                .lock()
+                .unwrap()
+                .get(id)
+                .map(|m| m.project.clone())
+                .unwrap_or_default(),
             status: status.to_string(),
             message: Some(note.to_string()),
         });
     }
 
-    /// Interrompt une mission en cours (signal envoyé au processus).
+    /// Interrompt une mission en cours. Le statut passe à `interrompue`
+    /// une fois le processus réellement terminé.
     pub fn stop_mission(&self, id: &str) -> Result<bool> {
-        let found = self
-            .missions
-            .lock()
-            .unwrap()
-            .get(id)
-            .map(|m| m.status == "en_cours" || m.status == "demarree")
-            .unwrap_or(false);
-        if found {
-            if let Some(mut row) = self
-                .db
-                .list_missions()
-                .ok()
-                .and_then(|rows| rows.into_iter().find(|r| r.id == id.to_string()))
-            {
-                row.status = "interrompue".into();
-                row.ended_at = Some(OfficeEvent::timestamp());
-                let _ = self.db.insert_mission(&row);
-            }
-            // Le processus child est cloné à l'aide de `tokio` ; la terminaison
-            // réelle s'effectue via le signal du `Command` (kill_on_drop).
-            let _ = self.events;
-        }
-        Ok(found)
+        let stop = self.stops.lock().unwrap().get(id).cloned();
+        Ok(stop.map(|s| s.notify_one()).is_some())
     }
 
     /// Missions connues (mémoire vive).
     pub fn mission_snapshot(&self) -> Vec<MissionState> {
         self.missions.lock().unwrap().values().cloned().collect()
-    }
-
-    /// Suivi de la sortie stream-json d'un processus.
-    #[allow(dead_code)]
-    async fn tail_stdout(
-        &self,
-        id: &str,
-        stdout: &mut tokio::process::ChildStdout,
-    ) {
-        use tokio::io::{AsyncBufReadExt, BufReader};
-        let mut reader = BufReader::new(stdout);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line).await {
-                Ok(0) => break,
-                Ok(_) => {
-                    self.push_output(id, &line);
-                }
-                Err(_) => break,
-            }
-        }
     }
 
     /// Push borné de la sortie, extraction des outils identifiés.
@@ -466,33 +480,56 @@ impl ClaudeBridge {
         if trimmed.is_empty() {
             return;
         }
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
-            if let Some(name) = v
-                .pointer("/toolName")
-                .and_then(|x| x.as_str())
-                .or_else(|| v.get("tool").and_then(|x| x.as_str()))
-            {
-                let mut m = self.missions.lock().unwrap();
-                if let Some(ms) = m.get_mut(id) {
-                    if !ms.tools_used.iter().any(|t| t == name) {
-                        ms.tools_used.push(name.to_string());
-                        self.events.publish(OfficeEvent::ToolUsed {
-                            mission_id: id.to_string(),
-                            tool: name.to_string(),
-                        });
-                    }
-                }
+        let tools = serde_json::from_str::<serde_json::Value>(trimmed)
+            .map(|v| extract_tools(&v))
+            .unwrap_or_default();
+        let mut m = self.missions.lock().unwrap();
+        let Some(ms) = m.get_mut(id) else { return };
+        for name in tools {
+            if !ms.tools_used.contains(&name) {
+                ms.tools_used.push(name.clone());
+                self.events.publish(OfficeEvent::ToolUsed {
+                    mission_id: id.to_string(),
+                    tool: name,
+                });
             }
         }
-        let mut m = self.missions.lock().unwrap();
-        if let Some(ms) = m.get_mut(id) {
-            ms.recent_output.push(trimmed.to_string());
-            if ms.recent_output.len() > MAX_OUTPUT_LINES {
-                let drain = ms.recent_output.len() - MAX_OUTPUT_LINES;
-                ms.recent_output.drain(..drain);
-            }
+        ms.recent_output.push(trimmed.to_string());
+        if ms.recent_output.len() > MAX_OUTPUT_LINES {
+            let drain = ms.recent_output.len() - MAX_OUTPUT_LINES;
+            ms.recent_output.drain(..drain);
         }
     }
+}
+
+/// Outils d'une ligne stream-json ou JSONL : blocs `tool_use` de `message.content`
+/// et événements partiels `content_block_start`.
+fn extract_tools(v: &serde_json::Value) -> Vec<String> {
+    let content = v.pointer("/message/content").and_then(|c| c.as_array());
+    content
+        .into_iter()
+        .flatten()
+        .chain(v.pointer("/event/content_block"))
+        .filter(|b| b["type"] == "tool_use")
+        .filter_map(|b| b["name"].as_str().map(String::from))
+        .collect()
+}
+
+/// Termine le processus et ses descendants.
+async fn kill_tree(child: &mut Child) {
+    if let Some(pid) = child.id() {
+        #[cfg(windows)]
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .status()
+            .await;
+        #[cfg(unix)]
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{pid}")])
+            .status()
+            .await;
+    }
+    let _ = child.start_kill();
 }
 
 fn canonical(p: &str) -> String {
@@ -512,50 +549,51 @@ fn slugify_cwd(cwd: &str) -> String {
         })
         .collect()
 }
-
-/// Le PID existe-t-il encore ? (Windows : `Get-Process` équivalent natif via sysinfo).
-fn is_pid_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    let mut sys = sysinfo::System::new();
-    sys.refresh_processes();
-    sys.process((pid as usize).into()).is_some()
-}
-
-/// Récupère les derniers champs d'un journal JSONL (outils + compteur assistant).
-fn tail_jsonl_fields(file: std::fs::File, _path: PathBuf) -> (Option<String>, u32) {
-    use std::io::Read;
+/// Dernier outil et nombre de messages assistant dans la fin d'un journal JSONL.
+fn tail_jsonl_fields(mut file: std::fs::File) -> (Option<String>, u32) {
+    use std::io::{Read, Seek, SeekFrom};
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let _ = file.seek(SeekFrom::Start(len.saturating_sub(MAX_TAIL_BYTES)));
     let mut bytes = Vec::new();
-    let _ = file.take(4_000_000).read_to_end(&mut bytes);
+    let _ = file.read_to_end(&mut bytes);
     let text = String::from_utf8_lossy(&bytes);
-    let mut lines: Vec<&str> = text.lines().collect();
-    lines.truncate(MAX_TAIL_LINES);
-    let mut last_tool: Option<String> = None;
-    let mut assistant: u32 = 0;
-    for l in lines.iter().rev() {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(l) {
-            match v.get("type").and_then(|t| t.as_str()) {
-                Some("tools-used") => {
-                    if let Some(arr) = v.get("tools").and_then(|t| t.as_array()) {
-                        if let Some(t0) = arr.first() {
-                            if let Some(s) = t0.as_str() {
-                                last_tool = Some(s.to_string());
-                            }
-                        }
-                    }
-                }
-                Some("assistant") => assistant += 1,
-                _ => {}
-            }
+    let lines: Vec<&str> = text.lines().collect();
+    let mut last_tool = None;
+    let mut assistant = 0;
+    for l in &lines[lines.len().saturating_sub(MAX_TAIL_LINES)..] {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else {
+            continue;
+        };
+        if v["type"] == "assistant" {
+            assistant += 1;
+        }
+        let legacy = v.pointer("/tools/0").and_then(|t| t.as_str()).map(String::from);
+        if let Some(t) = extract_tools(&v).pop().or(legacy) {
+            last_tool = Some(t);
         }
     }
     (last_tool, assistant)
 }
 
-#[derive(Deserialize)]
-#[allow(dead_code)]
-struct StreamLine {
-    r#type: Option<String>,
-    tool_name: Option<String>,
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outils_imbriques() {
+        let v = serde_json::json!({"message":{"content":[{"type":"tool_use","name":"Bash"}]}});
+        assert_eq!(extract_tools(&v), ["Bash"]);
+    }
+
+    #[test]
+    fn lit_la_fin_du_journal() {
+        use std::io::Write;
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        for i in 0..500 {
+            writeln!(f, r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","name":"T{i}"}}]}}}}"#).unwrap();
+        }
+        let (tool, n) = tail_jsonl_fields(f.reopen().unwrap());
+        assert_eq!(tool.as_deref(), Some("T499"));
+        assert_eq!(n, 200);
+    }
 }
