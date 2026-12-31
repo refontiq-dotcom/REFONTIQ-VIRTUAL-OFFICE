@@ -175,20 +175,62 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
             <cylinderGeometry args={[0.13, 0.16, 0.18, 12]} />
             <meshStandardMaterial color={skin} />
           </mesh>
+          <mesh position={[0, 0.25, 0.18]} rotation={[0.12, 0, 0]}>
+            <coneGeometry args={[0.13, 0.2, 4]} />
+            <meshStandardMaterial color="#f0f3f6" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.02, 0.19]} rotation={[Math.PI, 0, 0]}>
+            <coneGeometry args={[0.065, 0.31, 4]} />
+            <meshStandardMaterial color="#d6e0eb" roughness={0.7} />
+          </mesh>
         </group>
 
         <group ref={head} position={[0, 1.73, 0]}>
+          {/* Visage et coiffure : volumes séparés pour donner une silhouette plus humaine. */}
           <mesh castShadow>
-            <sphereGeometry args={[0.29, 24, 20]} />
-            <meshStandardMaterial color={skin} roughness={0.82} />
+            <sphereGeometry args={[0.29, 32, 24]} />
+            <meshStandardMaterial color={skin} roughness={0.78} />
           </mesh>
           <mesh position={[0, 0.18, -0.025]} castShadow>
-            <sphereGeometry args={[0.25, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <sphereGeometry args={[0.255, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshStandardMaterial color={hairColor(agent.id)} roughness={0.88} />
+          </mesh>
+          <mesh position={[-0.235, 0.055, -0.005]} castShadow>
+            <sphereGeometry args={[0.085, 14, 12]} />
             <meshStandardMaterial color={hairColor(agent.id)} roughness={0.9} />
           </mesh>
-          <mesh position={[0, -0.015, 0.265]}>
-            <sphereGeometry args={[0.035, 10, 8]} />
-            <meshStandardMaterial color="#24212a" />
+          <mesh position={[0.235, 0.055, -0.005]} castShadow>
+            <sphereGeometry args={[0.085, 14, 12]} />
+            <meshStandardMaterial color={hairColor(agent.id)} roughness={0.9} />
+          </mesh>
+          {/* Oreilles, nez, yeux et bouche. */}
+          {([-1, 1] as const).map((side) => (
+            <group key={side}>
+              <mesh position={[side * 0.285, -0.015, 0]} rotation={[0, 0, side * 0.12]}>
+                <sphereGeometry args={[0.065, 12, 10]} />
+                <meshStandardMaterial color={skin} roughness={0.85} />
+              </mesh>
+              <mesh position={[side * 0.105, 0.035, 0.255]}>
+                <sphereGeometry args={[0.047, 14, 12]} />
+                <meshStandardMaterial color="#f5f2e9" roughness={0.45} />
+              </mesh>
+              <mesh position={[side * 0.105, 0.035, 0.296]}>
+                <sphereGeometry args={[0.021, 12, 10]} />
+                <meshStandardMaterial color="#24212a" roughness={0.4} />
+              </mesh>
+              <mesh position={[side * 0.105, 0.092, 0.255]} rotation={[0, 0, side * -0.12]}>
+                <boxGeometry args={[0.095, 0.018, 0.025]} />
+                <meshStandardMaterial color={hairColor(agent.id)} />
+              </mesh>
+            </group>
+          ))}
+          <mesh position={[0, -0.045, 0.292]} rotation={[0.18, 0, 0]}>
+            <sphereGeometry args={[0.045, 12, 10]} />
+            <meshStandardMaterial color={skin} roughness={0.85} />
+          </mesh>
+          <mesh position={[0, -0.145, 0.265]}>
+            <boxGeometry args={[0.09, 0.012, 0.018]} />
+            <meshStandardMaterial color="#70463e" roughness={0.8} />
           </mesh>
         </group>
 
@@ -220,7 +262,11 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
           </mesh>
           <mesh position={[0, -0.55, 0.08]} castShadow>
             <boxGeometry args={[0.22, 0.13, 0.38]} />
-            <meshStandardMaterial color="#151c28" />
+            <meshStandardMaterial color="#151c28" roughness={0.72} />
+          </mesh>
+          <mesh position={[0, -0.61, 0.13]} castShadow>
+            <capsuleGeometry args={[0.11, 0.2, 4, 10]} />
+            <meshStandardMaterial color="#0d1420" roughness={0.62} />
           </mesh>
         </group>
         <group ref={rightLeg} position={[0.17, 0.72, 0]}>
@@ -230,7 +276,11 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
           </mesh>
           <mesh position={[0, -0.55, 0.08]} castShadow>
             <boxGeometry args={[0.22, 0.13, 0.38]} />
-            <meshStandardMaterial color="#151c28" />
+            <meshStandardMaterial color="#151c28" roughness={0.72} />
+          </mesh>
+          <mesh position={[0, -0.61, 0.13]} castShadow>
+            <capsuleGeometry args={[0.11, 0.2, 4, 10]} />
+            <meshStandardMaterial color="#0d1420" roughness={0.62} />
           </mesh>
         </group>
       </group>
