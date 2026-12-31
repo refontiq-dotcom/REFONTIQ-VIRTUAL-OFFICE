@@ -25,6 +25,7 @@ export function App() {
     syncSessionsToAgents,
     updateAgentFromSession,
   } = useOfficeStore();
+  const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
   const wsRef = useRef<WebSocket | null>(null);
   const initRef = useRef(false);
 
@@ -138,7 +139,7 @@ export function App() {
         <PerspectiveCamera makeDefault position={[60, 55, 70]} />
         <ambientLight intensity={0.7} />
         <directionalLight position={[40, 80, 40]} intensity={1.4} castShadow />
-        {viewMode === 'isometric' ? (
+        {viewMode === 'isometric' || isTouchDevice ? (
           <OrbitControls
             target={[0, 14, 0]}
             enablePan={true}
@@ -347,7 +348,7 @@ function MobileToolbar() {
   return (
     <nav className="office-mobile-toolbar" aria-label="Commandes de navigation">
       <button type="button" aria-pressed={viewMode === 'isometric'} onClick={() => setViewMode('isometric')}>Vue globale</button>
-      <button type="button" aria-pressed={viewMode === 'immersive'} onClick={() => setViewMode('immersive')}>Immersion</button>
+      <button type="button" aria-pressed={viewMode === 'immersive'} onClick={() => setViewMode('immersive')}>Vue libre</button>
       <span>{selectedAgentId ? 'Agent sélectionné' : 'Touchez un agent pour ses détails'}</span>
     </nav>
   );
