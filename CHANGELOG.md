@@ -138,3 +138,6 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - Correction du traitement des événements d'outils : rattachement à la mission par son identifiant, sans le confondre avec un identifiant d'agent.
 - Navigation par département avec sélection d'un agent et affichage du nombre d'agents affectés.
 - Ajout d'une CI GitHub Actions pour vérifier le build, le lint, le formatage Rust et les tests Rust.
+
+- Ajout d'un tableau de bord opérationnel avec les compteurs d'agents, d'activité, de missions et d'alertes, ainsi qu'un aperçu des missions récentes.
+- Normalisation des réponses API des missions actives et de l'historique SQLite pour garantir une structure unique côté interface.
