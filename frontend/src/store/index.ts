@@ -181,7 +181,42 @@ function makeStore() {
           missions: s.missions.map((m) => (m.id === id ? { ...m, ...partial } : m)),
         })),
 
-      setSessions: (sessions: ObservedSession[]) => set({ sessions }),
+      // Synchroniser les sessions et les agents dans une seule transaction Zustand.
+      // Évite de lire l'ancien tableau de sessions juste après setSessions().
+      setSessions: (sessions: ObservedSession[]) =>
+        set((s: OfficeState) => {
+          const newAgents = new Map(s.agents);
+          for (const session of sessions) {
+            let matched = false;
+            for (const [id, agent] of newAgents) {
+              if (agent.sessionId === session.sessionId) {
+                newAgents.set(id, {
+                  ...agent,
+                  lastTool: session.lastTool ?? agent.lastTool,
+                  state: mapSessionStatusToAgentState(session.status),
+                });
+                matched = true;
+                break;
+              }
+            }
+            if (!matched) {
+              const sessionKey = `agent-session-${session.sessionId}`;
+              newAgents.set(sessionKey, {
+                id: sessionKey,
+                name: session.name || `Session-${session.sessionId.slice(0, 8)}`,
+                department: 'Développement logiciel',
+                displayName: session.name || `Agent ${session.sessionId.slice(0, 8)}`,
+                state: mapSessionStatusToAgentState(session.status),
+                lastTool: session.lastTool,
+                sessionId: session.sessionId,
+                position: [0, 0, 0],
+                office: 'Bureau principal',
+                skills: [],
+              });
+            }
+          }
+          return { sessions, agents: newAgents };
+        }),
 
       setDepartments: (departments: Department[]) => set({ departments }),
 
@@ -232,7 +267,7 @@ function makeStore() {
             if (!matched) {
               // Créer un nouvel agent pour cette session
               const newAgent: Agent = {
-                id: `agent-${session.sessionId.slice(0, 8)}`,
+                id: `agent-session-${session.sessionId}`,
                 name: session.name || `Session-${session.sessionId.slice(0, 8)}`,
                 department: 'Développement logiciel',
                 displayName: session.name || `Agent ${session.sessionId.slice(0, 8)}`,
