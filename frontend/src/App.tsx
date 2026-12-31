@@ -110,11 +110,16 @@ export function App() {
       case 'agentState':
         updateAgentState(ev.agentId, ev.state as any, ev.detail);
         break;
-      case 'toolUsed':
-        updateAgentTool(ev.missionId, ev.tool);
-        // Trouver l'agent associé à cette mission et mettre à jour son outil
-        // Note: l'API backend envoie missionId, il faut mapper vers agent
+      case 'toolUsed': {
+        // Le backend identifie la mission, pas l'agent : ne pas confondre les deux IDs.
+        const mission = useOfficeStore.getState().missions.find((item) => item.id === ev.missionId);
+        if (mission) {
+          updateMission(ev.missionId, {
+            toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30),
+          });
+        }
         break;
+      }
       case 'mission':
         updateMission(ev.missionId, { status: ev.status as any });
         addNotification(`Mission ${ev.missionId}: ${ev.status}`, 'info');
@@ -224,7 +229,10 @@ function Header({ connected }: { connected: boolean }) {
 }
 
 function SidePanel() {
-  const { departments, viewMode, setViewMode, projects } = useOfficeStore();
+  const {
+    departments, viewMode, setViewMode, projects, agents,
+    setSelectedAgentId, addNotification,
+  } = useOfficeStore();
 
   return (
     <aside
@@ -287,6 +295,13 @@ function SidePanel() {
           {departments.map((d: { name: string; color: string; floor: number }) => (
             <li key={d.name}>
               <button
+                type="button"
+                aria-label={`Ouvrir le département ${d.name}`}
+                onClick={() => {
+                  const agent = Array.from(agents.values()).find((item) => item.department === d.name);
+                  if (agent) setSelectedAgentId(agent.id);
+                  else addNotification(`Aucun agent actuellement affecté à ${d.name}`, 'info');
+                }}
                 style={{
                   width: '100%',
                   textAlign: 'left',
@@ -311,7 +326,10 @@ function SidePanel() {
                     background: d.color,
                   }}
                 />
-                {d.name} <span style={{ color: '#666', fontSize: '11px' }}>Étage {d.floor}</span>
+                {d.name}
+                <span style={{ color: '#666', fontSize: '11px' }}>
+                  {Array.from(agents.values()).filter((agent) => agent.department === d.name).length} agent(s) · Étage {d.floor}
+                </span>
               </button>
             </li>
           ))}
