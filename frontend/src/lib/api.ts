@@ -57,7 +57,13 @@ export const api = {
 
   sessions: () => fetchJson<ObservedSession[]>('/sessions'),
 
-  missions: () => fetchJson<{ live: Mission[]; historique: Mission[] }>('/missions'),
+  missions: () => fetchJson<{
+    live: Array<Record<string, unknown>>;
+    historique: Array<Record<string, unknown>>;
+  }>('/missions').then((result) => ({
+    live: result.live.map(normalizeMission),
+    historique: result.historique.map(normalizeMission),
+  })),
   createMission: (body: CreateMissionBody) =>
     fetchJson<{ id: string; status: string; note: string }>('/missions', {
       method: 'POST',
@@ -127,3 +133,24 @@ export type OfficeEvent =
   | { type: 'session'; sessionId: string; name?: string; cwd?: string; status: string }
   | { type: 'toolUsed'; missionId: string; tool: string }
   | { type: 'welcome'; message: string };
+
+/** Normalise les missions live (camelCase) et SQLite (snake_case) en un seul modèle UI. */
+function normalizeMission(raw: Record<string, unknown>): Mission {
+  const value = (camel: string, snake: string) => raw[camel] ?? raw[snake];
+  const status = String(raw.status ?? 'erreur') as Mission['status'];
+  const exitCode = value('exitCode', 'exit_code');
+  return {
+    id: String(raw.id ?? ''),
+    project: String(raw.project ?? 'Projet inconnu'),
+    projectPath: String(value('projectPath', 'project_path') ?? ''),
+    department: String(raw.department ?? 'Non affecté'),
+    instruction: String(raw.instruction ?? ''),
+    permissionMode: String(value('permissionMode', 'permission_mode') ?? 'manual'),
+    status,
+    createdAt: String(value('createdAt', 'created_at') ?? ''),
+    endedAt: value('endedAt', 'ended_at') == null ? undefined : String(value('endedAt', 'ended_at')),
+    exitCode: typeof exitCode === 'number' ? exitCode : undefined,
+    toolsUsed: Array.isArray(raw.toolsUsed) ? raw.toolsUsed.map(String) : [],
+    recentOutput: Array.isArray(raw.recentOutput) ? raw.recentOutput.map(String) : [],
+  };
+}
