@@ -1,157 +1,98 @@
-import { useEffect, useRef } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
-import { OfficeBuilding } from './components/OfficeBuilding';
-import { AgentCharacters } from './components/AgentCharacters';
-import { ImmersiveControls } from './components/CameraController';
+import { lazy, Suspense, useEffect } from 'react';
+import { MissionPanel } from './components/MissionPanel';
 import { useOfficeStore } from './store';
-import { api, createEventSocket } from './lib/api';
+import type { AgentState } from './store';
+import { api, createEventSocket, type OfficeEvent } from './lib/api';
+
+const Scene = lazy(() => import('./components/Scene'));
 
 /** Composant principal qui initialise la connexion et lance la synchronisation */
 export function App() {
-  const {
-    connected,
-    setConnected,
-    setAgents,
-    setSessions,
-    setMissions,
-    setDepartments,
-    setProjects,
-    updateAgentState,
-    updateMission,
-    addNotification,
-    viewMode,
-  } = useOfficeStore();
-  const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
-  const wsRef = useRef<WebSocket | null>(null);
-  const initRef = useRef(false);
+  const connected = useOfficeStore((s) => s.connected);
 
-  // Initialisation : récupération des données + ouverture WebSocket
+  // Chargement initial, puis WebSocket avec reconnexion.
   useEffect(() => {
-    if (initRef.current) return;
-    initRef.current = true;
+    let cancelled = false;
+    let ws: WebSocket | null = null;
+    let timer: number | undefined;
+    const store = useOfficeStore.getState;
+    const refreshMissions = () =>
+      api.missions().then(({ live, historique }) => {
+        // La mission en mémoire prime sur la ligne SQLite de même identifiant.
+        const ids = new Set(live.map((m) => m.id));
+        store().setMissions(
+          [...live, ...historique.filter((m) => !ids.has(m.id))]
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        );
+      }).catch(console.error);
+    const retry = () => {
+      if (cancelled) return;
+      store().setConnected(false);
+      timer = window.setTimeout(load, 3000);
+    };
 
-    const load = async () => {
+    const handleEvent = (ev: OfficeEvent) => {
+      switch (ev.type) {
+        case 'agentState':
+          store().updateAgentState(ev.agentId, ev.state as AgentState, ev.detail);
+          break;
+        case 'toolUsed': {
+          const mission = store().missions.find((m) => m.id === ev.missionId);
+          if (mission) {
+            store().updateMission(ev.missionId, { toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30) });
+          }
+          break;
+        }
+        case 'mission':
+          refreshMissions();
+          store().addNotification(`Mission ${ev.project} : ${ev.status.replace('_', ' ')}`);
+          break;
+        case 'session':
+          api.sessions().then(store().setSessions).catch(console.error);
+          break;
+      }
+    };
+
+    async function load() {
       try {
-        const [, agents, sessions, missions, depts, discovery] = await Promise.all([
-          api.state(),
-          api.agents(),
-          api.sessions(),
-          api.missions(),
-          api.departments(),
-          api.discovery(),
+        const [state, agents, sessions, depts] = await Promise.all([
+          api.state(), api.agents(), api.sessions(), api.departments(),
         ]);
-
-        setConnected(true);
-        console.log('[App] Agents received:', agents);
-        setAgents(agents);
-        console.log('[App] After setAgents');
-        setSessions(sessions);
-        setMissions([...missions.live, ...missions.historique]);
-        setDepartments(
-          depts.map((name: string, i: number) => ({
+        if (cancelled) return;
+        store().setAgents(agents);
+        store().setSessions(sessions);
+        store().setProjects(state.projects.map((name) => ({ name, path: '' })));
+        store().setDepartments(
+          depts.map((name, i) => ({
             name,
             color: DEPT_COLORS[i % DEPT_COLORS.length],
             floor: Math.floor(i / 2),
             position: [i * 10, Math.floor(i / 2) * 8, 0] as [number, number, number],
             agents: [],
-          }))
+          })),
         );
-        setProjects(discovery.mcp_files?.map((f: { name: string; source: string }) => ({ name: f.name, path: f.source })) || []);
-
-        // WebSocket temps réel
-        wsRef.current = createEventSocket(
-          (ev: any) => handleEvent(ev),
-          () => console.log('[WS] connecté'),
-          () => {
-            setConnected(false);
-            addNotification('Connexion WebSocket perdue', 'warning');
-            // Tentative de reconnexion après 3s
-            setTimeout(() => {
-              if (wsRef.current?.readyState === WebSocket.CLOSED) {
-                initRef.current = false;
-                load();
-              }
-            }, 3000);
-          }
-        );
+        await refreshMissions();
+        if (cancelled) return;
+        ws = createEventSocket(handleEvent, () => store().setConnected(true), retry);
       } catch (e) {
         console.error('Init failed', e);
-        addNotification('Impossible de joindre le backend', 'error');
+        retry();
       }
-    };
+    }
 
     load();
-
     return () => {
-      wsRef.current?.close();
+      cancelled = true;
+      window.clearTimeout(timer);
+      ws?.close();
     };
-  }, [
-    setConnected,
-    setAgents,
-    setSessions,
-    setMissions,
-    setDepartments,
-    setProjects,
-    addNotification,
-  ]);
-
-  // Gestion des événements WebSocket
-  const handleEvent = (ev: any) => {
-    switch (ev.type) {
-      case 'agentState':
-        updateAgentState(ev.agentId, ev.state as any, ev.detail);
-        break;
-      case 'toolUsed': {
-        // Le backend identifie la mission, pas l'agent : ne pas confondre les deux IDs.
-        const mission = useOfficeStore.getState().missions.find((item) => item.id === ev.missionId);
-        if (mission) {
-          updateMission(ev.missionId, {
-            toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30),
-          });
-        }
-        break;
-      }
-      case 'mission':
-        updateMission(ev.missionId, { status: ev.status as any });
-        addNotification(`Mission ${ev.missionId}: ${ev.status}`, 'info');
-        break;
-      case 'session':
-        // Rafraîchir les sessions et synchroniser vers les agents
-        api.sessions().then((sessions) => {
-          setSessions(sessions);
-        }).catch(console.error);
-        break;
-    }
-  };
+  }, []);
 
   return (
     <div className="office-app">
-      <Canvas
-        camera={{ position: [60, 55, 70], fov: 45 }}
-        className="office-canvas" style={{ touchAction: 'none', background: '#1a1a2e' }}
-        onCreated={({ gl }) => console.log('[R3F] Canvas created, gl:', !!gl)}
-      >
-        <PerspectiveCamera makeDefault position={[60, 55, 70]} />
-        <ambientLight intensity={0.7} />
-        <directionalLight position={[40, 80, 40]} intensity={1.4} castShadow />
-        {viewMode === 'isometric' || isTouchDevice ? (
-          <OrbitControls
-            target={[0, 14, 0]}
-            enablePan={true}
-            enableZoom={true}
-            enableRotate={true}
-            minPolarAngle={0.1}
-            maxPolarAngle={Math.PI / 2 - 0.05}
-            minDistance={20}
-            maxDistance={250}
-          />
-        ) : (
-          <ImmersiveControls />
-        )}
-        <OfficeBuilding />
-        <AgentCharacters />
-      </Canvas>
+      <Suspense fallback={<div className="office-canvas" />}>
+        <Scene />
+      </Suspense>
 
       {/* UI Overlay - panels latéraux */}
       <div
@@ -164,6 +105,7 @@ export function App() {
           <DetailPanel />
         </div>
         <MobileToolbar />
+        <MissionPanel />
       </div>
     </div>
   );

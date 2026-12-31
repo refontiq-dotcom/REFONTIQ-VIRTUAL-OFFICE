@@ -18,6 +18,8 @@ pub struct Config {
     pub claude_home: PathBuf,
     /// Registre des projets autorisés : nom -> chemin.
     pub projects: Vec<ProjectEntry>,
+    /// Dossier dont les sous-dossiers sont des projets autorisés.
+    pub projects_root: String,
 }
 
 /// Un projet que l'interface peut cibler pour une mission.
@@ -31,7 +33,7 @@ fn claude_home_default() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\Users\\dukou"));
+        .unwrap_or_else(|| PathBuf::from("."));
     home.join(".claude")
 }
 
@@ -64,13 +66,18 @@ impl Config {
             .map(PathBuf::from)
             .unwrap_or_else(|_| claude_bin_default());
 
+        let default_root = claude_home_default()
+            .with_file_name("Projets")
+            .display()
+            .to_string();
         let mut cfg = Self {
             host: "127.0.0.1".into(),
             port: 8787,
             data_dir,
             claude_home,
             claude_bin,
-            projects: default_projects(),
+            projects: Vec::new(),
+            projects_root: default_root,
         };
 
         // Surcharge optionnelle par office.json (n'expose jamais de secret).
@@ -90,6 +97,9 @@ impl Config {
                 }
                 cfg.host = h.into();
             }
+            if let Some(r) = overlay.get("projects_root").and_then(|v| v.as_str()) {
+                cfg.projects_root = r.into();
+            }
             if let Some(arr) = overlay.get("projects").and_then(|v| v.as_array()) {
                 let mut merged = cfg.projects.clone();
                 for item in arr {
@@ -100,16 +110,17 @@ impl Config {
                 cfg.projects = merged;
             }
         }
+        if let Ok(root) = std::env::var("PROJETS_ROOT") {
+            cfg.projects_root = root;
+        }
+        cfg.projects.extend(default_projects(&cfg.projects_root));
         Ok(cfg)
     }
 }
 
-fn default_projects() -> Vec<ProjectEntry> {
-    let root = std::env::var("PROJETS_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("G:\\Projets"));
+fn default_projects(root: &str) -> Vec<ProjectEntry> {
     let mut out = Vec::new();
-    for dir in std::fs::read_dir(&root).into_iter().flatten() {
+    for dir in std::fs::read_dir(root).into_iter().flatten() {
         if let Ok(entry) = dir {
             let path = entry.path();
             if path.is_dir() {

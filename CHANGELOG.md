@@ -4,6 +4,16 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 
 ---
 
+## [Unreleased] — Correctifs
+
+- Sécurité : injection d'option bloquée (`--`), liste fermée des modes, contrôle `Host`/`Origin`.
+- Missions : arrêt réel du processus, lecture de `stderr`, détection des outils.
+- Sessions : lecture de la fin des journaux, événements temps réel.
+- Interface : lancement et arrêt des missions, liste des projets, reconnexion, scène 3D chargée à part.
+- Configuration : plus de chemins personnels codés en dur ; `PROJETS_ROOT` ou `projects_root`.
+
+---
+
 ## [0.5.0] — 2026-12-31 — PHASE 4 : Synchronisation temps réel
 
 ### Ajouté
