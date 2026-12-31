@@ -121,3 +121,23 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - [ ] Gestion des permissions granulaire par mission (UI pour `--permission-mode`)
 - [ ] Thèmes visuels (jour/nuit, accessibilité)
 - [ ] API pour plugins tiers (ajouter départements, types d'agents custom)
+
+## [Unreleased] — Refonte de la scène 3D
+
+- Remplacement des silhouettes primitives par des avatars humanoïdes procéduraux articulés et animés.
+- Ajout des animations de marche, de repos, de travail et de collaboration, pilotées par les états d'agent.
+- Repositionnement des agents par département et étage, avec sélection au clic.
+- Enrichissement des postes de travail et des détails intérieurs du bâtiment.
+- Documentation des limites et des vérifications locales dans `docs/3D-REFONTE.md`.
+
+- Ajout d'une interface responsive pour téléphone et tablette, avec commandes tactiles et panneau agent compact.
+- Enrichissement des avatars procéduraux : coiffure, oreilles, yeux, sourcils, nez, bouche, col, cravate et chaussures.
+- Documentation de l'accès mobile et du relais sécurisé requis avant toute exposition réseau.
+
+- Correction de la synchronisation sessions/agents pour appliquer les nouvelles sessions dans la même mise à jour du store.
+- Correction du traitement des événements d'outils : rattachement à la mission par son identifiant, sans le confondre avec un identifiant d'agent.
+- Navigation par département avec sélection d'un agent et affichage du nombre d'agents affectés.
+- Ajout d'une CI GitHub Actions pour vérifier le build, le lint, le formatage Rust et les tests Rust.
+
+- Ajout d'un tableau de bord opérationnel avec les compteurs d'agents, d'activité, de missions et d'alertes, ainsi qu'un aperçu des missions récentes.
+- Normalisation des réponses API des missions actives et de l'historique SQLite pour garantir une structure unique côté interface.

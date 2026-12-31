@@ -18,13 +18,11 @@ export function App() {
     setDepartments,
     setProjects,
     updateAgentState,
-    updateAgentTool,
     updateMission,
     addNotification,
     viewMode,
-    syncSessionsToAgents,
-    updateAgentFromSession,
   } = useOfficeStore();
+  const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
   const wsRef = useRef<WebSocket | null>(null);
   const initRef = useRef(false);
 
@@ -61,9 +59,6 @@ export function App() {
         );
         setProjects(discovery.mcp_files?.map((f: { name: string; source: string }) => ({ name: f.name, path: f.source })) || []);
 
-        // PHASE 4: Synchroniser les sessions observées vers les agents
-        syncSessionsToAgents();
-
         // WebSocket temps réel
         wsRef.current = createEventSocket(
           (ev: any) => handleEvent(ev),
@@ -99,8 +94,6 @@ export function App() {
     setDepartments,
     setProjects,
     addNotification,
-    syncSessionsToAgents,
-    updateAgentFromSession,
   ]);
 
   // Gestion des événements WebSocket
@@ -109,11 +102,16 @@ export function App() {
       case 'agentState':
         updateAgentState(ev.agentId, ev.state as any, ev.detail);
         break;
-      case 'toolUsed':
-        updateAgentTool(ev.missionId, ev.tool);
-        // Trouver l'agent associé à cette mission et mettre à jour son outil
-        // Note: l'API backend envoie missionId, il faut mapper vers agent
+      case 'toolUsed': {
+        // Le backend identifie la mission, pas l'agent : ne pas confondre les deux IDs.
+        const mission = useOfficeStore.getState().missions.find((item) => item.id === ev.missionId);
+        if (mission) {
+          updateMission(ev.missionId, {
+            toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30),
+          });
+        }
         break;
+      }
       case 'mission':
         updateMission(ev.missionId, { status: ev.status as any });
         addNotification(`Mission ${ev.missionId}: ${ev.status}`, 'info');
@@ -122,23 +120,22 @@ export function App() {
         // Rafraîchir les sessions et synchroniser vers les agents
         api.sessions().then((sessions) => {
           setSessions(sessions);
-          syncSessionsToAgents();
         }).catch(console.error);
         break;
     }
   };
 
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
+    <div className="office-app">
       <Canvas
         camera={{ position: [60, 55, 70], fov: 45 }}
-        style={{ touchAction: 'none', background: '#1a1a2e' }}
+        className="office-canvas" style={{ touchAction: 'none', background: '#1a1a2e' }}
         onCreated={({ gl }) => console.log('[R3F] Canvas created, gl:', !!gl)}
       >
         <PerspectiveCamera makeDefault position={[60, 55, 70]} />
         <ambientLight intensity={0.7} />
         <directionalLight position={[40, 80, 40]} intensity={1.4} castShadow />
-        {viewMode === 'isometric' ? (
+        {viewMode === 'isometric' || isTouchDevice ? (
           <OrbitControls
             target={[0, 14, 0]}
             enablePan={true}
@@ -158,23 +155,15 @@ export function App() {
 
       {/* UI Overlay - panels latéraux */}
       <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          pointerEvents: 'none',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
+        className="office-overlay"
       >
         <Header connected={connected} />
-        <div style={{ display: 'flex', flex: 1, pointerEvents: 'auto' }}>
+        <div className="office-content">
           <SidePanel />
           <MainArea />
           <DetailPanel />
         </div>
+        <MobileToolbar />
       </div>
     </div>
   );
@@ -195,6 +184,7 @@ const DEPT_COLORS = [
 function Header({ connected }: { connected: boolean }) {
   return (
     <header
+      className="office-header"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -230,10 +220,14 @@ function Header({ connected }: { connected: boolean }) {
 }
 
 function SidePanel() {
-  const { departments, viewMode, setViewMode, projects } = useOfficeStore();
+  const {
+    departments, viewMode, setViewMode, projects, agents,
+    setSelectedAgentId, addNotification,
+  } = useOfficeStore();
 
   return (
     <aside
+      className="office-side-panel"
       style={{
         width: '280px',
         background: 'rgba(15, 15, 25, 0.95)',
@@ -292,6 +286,13 @@ function SidePanel() {
           {departments.map((d: { name: string; color: string; floor: number }) => (
             <li key={d.name}>
               <button
+                type="button"
+                aria-label={`Ouvrir le département ${d.name}`}
+                onClick={() => {
+                  const agent = Array.from(agents.values()).find((item) => item.department === d.name);
+                  if (agent) setSelectedAgentId(agent.id);
+                  else addNotification(`Aucun agent actuellement affecté à ${d.name}`, 'info');
+                }}
                 style={{
                   width: '100%',
                   textAlign: 'left',
@@ -306,7 +307,6 @@ function SidePanel() {
                   alignItems: 'center',
                   gap: '8px',
                 }}
-                onMouseOver={() => (document.body.style.cursor = 'pointer')}
               >
                 <span
                   style={{
@@ -316,7 +316,10 @@ function SidePanel() {
                     background: d.color,
                   }}
                 />
-                {d.name} <span style={{ color: '#666', fontSize: '11px' }}>Étage {d.floor}</span>
+                {d.name}
+                <span style={{ color: '#666', fontSize: '11px' }}>
+                  {Array.from(agents.values()).filter((agent) => agent.department === d.name).length} agent(s) · Étage {d.floor}
+                </span>
               </button>
             </li>
           ))}
@@ -345,8 +348,62 @@ function SidePanel() {
 }
 
 function MainArea() {
+  const { agents, missions, sessions, connected } = useOfficeStore();
+  const agentList = Array.from(agents.values());
+  const working = agentList.filter((agent) => ['active', 'tool_using'].includes(agent.state)).length;
+  const errors = agentList.filter((agent) => agent.state === 'error').length;
+  const runningMissions = missions.filter((mission) => ['demarree', 'en_cours'].includes(mission.status)).length;
+  const recentMissions = missions.slice(0, 4);
+
   return (
-    <main style={{ flex: 1 }} />
+    <main className="office-main-area">
+      <section className="office-dashboard" aria-label="Tableau de bord de l'entreprise virtuelle">
+        <div className="office-dashboard-metrics">
+          <div className="office-metric">
+            <span>Agents</span><strong>{agentList.length}</strong>
+          </div>
+          <div className="office-metric">
+            <span>En activité</span><strong>{working}</strong>
+          </div>
+          <div className="office-metric">
+            <span>Missions actives</span><strong>{runningMissions}</strong>
+          </div>
+          <div className="office-metric">
+            <span>Alertes</span><strong className={errors ? 'has-alerts' : ''}>{errors}</strong>
+          </div>
+        </div>
+        <div className="office-dashboard-activity">
+          <div className="office-dashboard-heading">
+            <strong>Activité récente</strong>
+            <span>{connected ? 'Synchronisation active' : 'En attente du backend'}</span>
+          </div>
+          {recentMissions.length ? recentMissions.map((mission) => (
+            <div className="office-activity-row" key={mission.id}>
+              <span className="office-activity-project">{mission.project}</span>
+              <span className="office-activity-department">{mission.department}</span>
+              <span className={`office-activity-status status-${mission.status}`}>
+                {mission.status.replace('_', ' ')}
+              </span>
+            </div>
+          )) : (
+            <div className="office-activity-empty">
+              Aucune mission enregistrée. Les sessions Claude Code observées : {sessions.length}.
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function MobileToolbar() {
+  const { viewMode, setViewMode, selectedAgentId } = useOfficeStore();
+  return (
+    <nav className="office-mobile-toolbar" aria-label="Commandes de navigation">
+      <button type="button" aria-pressed={viewMode === 'isometric'} onClick={() => setViewMode('isometric')}>Vue globale</button>
+      <button type="button" aria-pressed={viewMode === 'immersive'} onClick={() => setViewMode('immersive')}>Vue libre</button>
+      <span>{selectedAgentId ? 'Agent sélectionné' : 'Touchez un agent pour ses détails'}</span>
+    </nav>
   );
 }
 
@@ -357,6 +414,7 @@ function DetailPanel() {
   if (!agent) {
     return (
       <aside
+        className="office-detail-panel"
         style={{
           width: '340px',
           background: 'rgba(15, 15, 25, 0.95)',
@@ -376,6 +434,7 @@ function DetailPanel() {
 
   return (
     <aside
+      className="office-detail-panel"
       style={{
         width: '340px',
         background: 'rgba(15, 15, 25, 0.95)',
