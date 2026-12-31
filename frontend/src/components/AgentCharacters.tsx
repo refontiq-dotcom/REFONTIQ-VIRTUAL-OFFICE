@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { useAgents } from '../store';
+import { useAgents, useOfficeStore } from '../store';
 import type { Agent } from '../store';
 
 type Vec3 = [number, number, number];
@@ -96,6 +96,8 @@ export function AgentCharacters() {
 
 function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: Vec3 }) {
   const root = useRef<any>(null);
+  const setSelectedAgentId = useOfficeStore((state) => state.setSelectedAgentId);
+  const selected = useOfficeStore((state) => state.selectedAgentId === agent.id);
   const torso = useRef<any>(null);
   const head = useRef<any>(null);
   const leftArm = useRef<any>(null);
@@ -150,7 +152,7 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
   });
 
   return (
-    <group ref={root} position={deskPosition}>
+    <group ref={root} position={deskPosition} onClick={(event) => { event.stopPropagation(); setSelectedAgentId(agent.id); }}>
       {/* Socle lumineux : couleur issue de l'état réel de la session. */}
       <mesh position={[0, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.48, 0.62, 40]} />
