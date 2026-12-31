@@ -121,3 +121,11 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - [ ] Gestion des permissions granulaire par mission (UI pour `--permission-mode`)
 - [ ] Thèmes visuels (jour/nuit, accessibilité)
 - [ ] API pour plugins tiers (ajouter départements, types d'agents custom)
+
+## [Unreleased] — Refonte de la scène 3D
+
+- Remplacement des silhouettes primitives par des avatars humanoïdes procéduraux articulés et animés.
+- Ajout des animations de marche, de repos, de travail et de collaboration, pilotées par les états d'agent.
+- Repositionnement des agents par département et étage, avec sélection au clic.
+- Enrichissement des postes de travail et des détails intérieurs du bâtiment.
+- Documentation des limites et des vérifications locales dans `docs/3D-REFONTE.md`.
