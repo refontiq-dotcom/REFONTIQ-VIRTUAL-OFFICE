@@ -129,3 +129,7 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - Repositionnement des agents par département et étage, avec sélection au clic.
 - Enrichissement des postes de travail et des détails intérieurs du bâtiment.
 - Documentation des limites et des vérifications locales dans `docs/3D-REFONTE.md`.
+
+- Ajout d'une interface responsive pour téléphone et tablette, avec commandes tactiles et panneau agent compact.
+- Enrichissement des avatars procéduraux : coiffure, oreilles, yeux, sourcils, nez, bouche, col, cravate et chaussures.
+- Documentation de l'accès mobile et du relais sécurisé requis avant toute exposition réseau.
