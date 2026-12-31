@@ -179,15 +179,15 @@ function DeskStation({ x, y, z, accent }: { x: number; y: number; z: number; acc
       </mesh>
 
       {/* Chaise à roulettes, placée du côté utilisateur. */}
-      <mesh position={[0, 0.52, 2.55]} castShadow>
+      <mesh position={[0, 0.52, 3.1]} castShadow>
         <boxGeometry args={[1.15, 0.18, 1.05]} />
         <meshStandardMaterial color="#26384d" roughness={0.7} />
       </mesh>
-      <mesh position={[0, 1.12, 3.02]} castShadow>
+      <mesh position={[0, 1.12, 3.65]} castShadow>
         <boxGeometry args={[1.1, 1.1, 0.16]} />
         <meshStandardMaterial color="#344b65" roughness={0.72} />
       </mesh>
-      <mesh position={[0, 0.15, 2.55]}>
+      <mesh position={[0, 0.15, 3.1]}>
         <cylinderGeometry args={[0.07, 0.07, 0.65, 10]} />
         <meshStandardMaterial color="#718096" metalness={0.5} />
       </mesh>
