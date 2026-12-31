@@ -152,8 +152,8 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
     <group ref={root} position={deskPosition} onClick={(event) => { event.stopPropagation(); setSelectedAgentId(agent.id); }}>
       {/* Socle lumineux : couleur issue de l'état réel de la session. */}
       <mesh position={[0, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.48, 0.62, 40]} />
-        <meshBasicMaterial color={stateColor} transparent opacity={0.9} />
+        <ringGeometry args={selected ? [0.62, 0.82, 48] : [0.48, 0.62, 40]} />
+        <meshBasicMaterial color={selected ? '#ffffff' : stateColor} transparent opacity={selected ? 1 : 0.9} />
       </mesh>
 
       {/* Personnage stylisé articulé : tête, torse, bras et jambes animés séparément. */}
