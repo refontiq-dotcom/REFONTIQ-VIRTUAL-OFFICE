@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { useAgents, useOfficeStore } from '../store';
@@ -102,6 +102,14 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
   const clothes = DEPARTMENT_COLORS[departmentIndex(agent.department)];
   const skin = SKIN_TONES[hash(agent.id) % SKIN_TONES.length];
   const target = collaborating ? getMeetingPosition(agent) : deskPosition;
+
+  // Une mission nouvellement reçue déclenche un trajet depuis le point d'accueil vers le poste.
+  useEffect(() => {
+    if (agent.state === 'mission_received' && root.current) {
+      const start = getMeetingPosition(agent);
+      root.current.position.set(start[0], start[1], start[2]);
+    }
+  }, [agent.state, agent.department]);
 
   useFrame((_, delta) => {
     if (!root.current) return;
