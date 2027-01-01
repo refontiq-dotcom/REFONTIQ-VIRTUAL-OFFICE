@@ -51,15 +51,36 @@ export function MissionPanel() {
 
       // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
       // On synchronise explicitement l'état UI et on tolère ce court délai backend.
+      let synchronized = false;
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const { live, historique } = await api.missions();
         const ids = new Set(live.map((mission) => mission.id));
         const all = [...live, ...historique.filter((mission) => !ids.has(mission.id))];
+        synchronized = all.some((mission) => mission.id === created.id);
         useOfficeStore.getState().setMissions(
           all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
-        if (all.some((mission) => mission.id === created.id)) break;
+        if (synchronized) break;
         if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+
+      // Le POST est la confirmation de création. Si la lecture de la liste
+      // reste momentanément en retard, afficher immédiatement la mission
+      // retournée par le backend plutôt que laisser l'interface vide.
+      if (!synchronized) {
+        const store = useOfficeStore.getState();
+        store.addMission({
+          id: created.id,
+          project,
+          projectPath: '',
+          department: department || departments[0]?.name || '',
+          instruction: instruction.trim(),
+          permissionMode: mode,
+          status: created.status as 'demarree' | 'en_cours',
+          createdAt: new Date().toISOString(),
+          toolsUsed: [],
+          recentOutput: [],
+        });
       }
       setInstruction('');
     } catch (e) {
