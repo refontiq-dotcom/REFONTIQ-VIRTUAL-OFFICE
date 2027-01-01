@@ -168,5 +168,6 @@ function normalizeMission(raw: Record<string, unknown>): Mission {
     exitCode: typeof exitCode === 'number' ? exitCode : undefined,
     toolsUsed: Array.isArray(raw.toolsUsed) ? raw.toolsUsed.map(String) : [],
     recentOutput: Array.isArray(raw.recentOutput) ? raw.recentOutput.map(String) : [],
+    agentId: value('agentId', 'agent_id') == null ? undefined : String(value('agentId', 'agent_id')),
   };
 }
