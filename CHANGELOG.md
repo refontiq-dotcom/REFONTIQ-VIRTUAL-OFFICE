@@ -24,6 +24,12 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - Panneau de détail (agent sélectionné en 3D) : bouton « Lancer une mission pour <agent> » qui ouvre le formulaire de mission avec le département de l'agent pré-sélectionné.
 - Parcours validé : clic sur un agent → panneau de détail → bouton → formulaire pré-rempli (projet et permissions restant à renseigner par l'utilisateur).
 
+### Code-splitting frontend (chunk `vendor-three`)
+
+- `vite.config.ts` : `build.rolldownOptions.output.manualChunks` en fonction (Rolldown, Vite 8) qui regroupe `three` et ses sous-chemins dans un chunk partagé `vendor-three` ; `chunkSizeWarningLimit` fixé à 800 (three.js seul fait ~750 kB, inhérent à la bibliothèque).
+- Résultat du build de production : `index` 239 kB, `Scene` ramené de 966 à 214 kB (three.js extrait), `vendor-three` 752 kB (189 kB gzippé) chargé à la demande avec la scène et cacheable par le navigateur.
+- `tsc -b`, `vite build` et `oxlint` à 0 erreur / 0 avertissement.
+
 ---
 
 ## [0.5.0] — 2026-12-31 — PHASE 4 : Synchronisation temps réel
@@ -129,9 +135,9 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 ## [Unreleased] — Prochaines étapes
 
 ### Planifié
-- [ ] Code-split frontend (lazy loading Three.js, composants lourds)
+- [x] Code-split frontend (lazy loading Three.js, composants lourds) — fait : chunk `vendor-three` (cf. section « Code-splitting frontend » ci-dessus)
 - [ ] Tests E2E Playwright (scénarios : observation, lancement mission, interruption, WebSocket reconnect)
-- [ ] Nettoyage warnings Rust (`cargo fix --lib`)
+- [ ] Nettoyage warnings Rust (`cargo fix --lib`) — constaté : 0 warning sur `cargo build`, rien à corriger
 - [ ] Dashboard métriques (missions/jour, temps moyen, outils les plus utilisés)
 - [ ] Notifications sonores/visuelles pour événements critiques
 - [ ] Export/Import configuration `office.json` depuis l'UI
