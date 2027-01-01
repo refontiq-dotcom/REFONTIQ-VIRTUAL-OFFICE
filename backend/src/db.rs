@@ -201,6 +201,36 @@ mod tests {
     }
 
     #[test]
+    fn migration_ajoute_agent_id_aux_bases_existantes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("office.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE missions (
+                    id TEXT PRIMARY KEY,
+                    project TEXT NOT NULL,
+                    department TEXT NOT NULL,
+                    instruction TEXT NOT NULL,
+                    permission_mode TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    ended_at TEXT,
+                    exit_code INTEGER
+                );",
+            ).unwrap();
+        }
+        let db = Db::open(tmp.path()).unwrap();
+        let columns = {
+            let conn = db.lock().unwrap();
+            let mut statement = conn.prepare("PRAGMA table_info(missions)").unwrap();
+            statement.query_map([], |row| row.get::<_, String>(1)).unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>().unwrap()
+        };
+        assert!(columns.iter().any(|column| column == "agent_id"));
+    }
+
+    #[test]
     fn mission_roundtrip() {
         let tmp = tempfile::tempdir().unwrap();
         let db = Db::open(tmp.path()).unwrap();
