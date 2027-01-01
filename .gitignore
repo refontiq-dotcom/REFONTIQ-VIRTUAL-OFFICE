@@ -13,3 +13,7 @@ backend/data/*.db-*
 *.log
 frontend/dist/
 .playwright-mcp/
+
+# Artefacts des tests E2E Playwright (regénérés à chaque exécution)
+frontend/test-results/
+frontend/playwright-report/

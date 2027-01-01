@@ -30,6 +30,17 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - Résultat du build de production : `index` 239 kB, `Scene` ramené de 966 à 214 kB (three.js extrait), `vendor-three` 752 kB (189 kB gzippé) chargé à la demande avec la scène et cacheable par le navigateur.
 - `tsc -b`, `vite build` et `oxlint` à 0 erreur / 0 avertissement.
 
+### Tests E2E Playwright (5 scénarios)
+
+- Cadre E2E dédié dans `frontend/e2e/` : config `playwright.config.ts`, 4 specs, scripts npm `test:e2e` / `test:e2e:report`.
+- Serveur mock du contrat backend (`e2e/mock-server.mjs`, port `E2E_API_PORT` défaut 8899) : routes REST `/api/*` + WebSocket `/api/ws` fidèles au backend réel, données fixes et état de mission déterministe ; points de contrôle `POST /__test/reset` (isolation entre specs) et `POST /__test/drop-ws` (scénario de reconnexion).
+- Scénarios testés (5 tests, exécution ≈ 28 s, séquentiels `workers: 1`) :
+  - `observation` : chargement, connexion WebSocket, tableau de bord (agents, activité, missions actives), sélection d'un département depuis la barre latérale → panneau de détail de l'agent.
+  - `mission` : parcours « lancer une mission depuis la scène 3D » (bouton du panneau de détail → formulaire pré-rempli → choix projet + instruction → lancement → ligne de mission active + notification).
+  - `interruption` : arrêt d'une mission en cours depuis le panneau → suppression de la ligne + notification de statut interrompue.
+  - `reconnexion` : rupture du flux WebSocket (mock `/__test/drop-ws`) → statut « Déconnecté » puis rétablissement automatique « Connecté au backend ».
+- `tsc -b`, `vite build`, `oxlint` et `cargo test --locked` inchangés / toujours verts.
+
 ---
 
 ## [0.5.0] — 2026-12-31 — PHASE 4 : Synchronisation temps réel
@@ -136,7 +147,7 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 
 ### Planifié
 - [x] Code-split frontend (lazy loading Three.js, composants lourds) — fait : chunk `vendor-three` (cf. section « Code-splitting frontend » ci-dessus)
-- [ ] Tests E2E Playwright (scénarios : observation, lancement mission, interruption, WebSocket reconnect)
+- [x] Tests E2E Playwright (scénarios : observation, lancement mission, interruption, WebSocket reconnect) — fait : 5 tests dans `frontend/e2e/` (cf. section « Tests E2E Playwright » ci-dessus)
 - [ ] Nettoyage warnings Rust (`cargo fix --lib`) — constaté : 0 warning sur `cargo build`, rien à corriger
 - [ ] Dashboard métriques (missions/jour, temps moyen, outils les plus utilisés)
 - [ ] Notifications sonores/visuelles pour événements critiques
