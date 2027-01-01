@@ -19,6 +19,7 @@ export function MissionPanel() {
   const [instruction, setInstruction] = useState('');
   const [mode, setMode] = useState('plan');
   const [sending, setSending] = useState(false);
+  const [targetAgentId, setTargetAgentId] = useState('');
   const notice = notifications.at(-1);
 
   /* eslint-disable react/set-state-in-effect */
@@ -26,6 +27,7 @@ export function MissionPanel() {
     if (!missionDraftOpen) return;
     setOpen(true);
     if (missionDraftDepartment) setDepartment(missionDraftDepartment);
+    setTargetAgentId(missionDraftAgentId);
     closeMissionDraft();
   }, [missionDraftOpen, missionDraftDepartment, closeMissionDraft]);
   /* eslint-enable react/set-state-in-effect */
@@ -47,7 +49,7 @@ export function MissionPanel() {
         department: department || departments[0]?.name || '',
         instruction: instruction.trim(),
         permission_mode: mode,
-        agent_id: missionDraftAgentId || undefined,
+        agent_id: targetAgentId || undefined,
       });
 
       // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
@@ -81,10 +83,11 @@ export function MissionPanel() {
           createdAt: new Date().toISOString(),
           toolsUsed: [],
           recentOutput: [],
-          agentId: missionDraftAgentId || undefined,
+          agentId: targetAgentId || undefined,
         });
       }
       setInstruction('');
+      setTargetAgentId('');
     } catch (e) {
       fail(e);
     } finally {
