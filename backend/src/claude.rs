@@ -282,6 +282,7 @@ impl ClaudeBridge {
         // Enregistrement persistant (base SQLite) + événement.
         let row = crate::db::MissionRow {
             id: id.to_string(),
+            agent_id: agent_id.map(str::to_string),
             project: project.to_string(),
             department: department.to_string(),
             instruction: instruction.to_string(),
