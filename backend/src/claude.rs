@@ -302,6 +302,7 @@ impl ClaudeBridge {
         self.db.record_authorization(&auth)?;
         self.events.publish(OfficeEvent::Mission {
             mission_id: id.into(),
+            agent_id: agent_id.map(str::to_string),
             project: project.into(),
             status: "demarree".into(),
             message: Some(instruction.chars().take(120).collect()),
@@ -452,15 +453,13 @@ impl ClaudeBridge {
             existing.exit_code = code.map(|c| c as i64);
             let _ = self.db.insert_mission(&existing);
         }
+        let (project, agent_id) = self.missions.lock().unwrap().get(id)
+            .map(|m| (m.project.clone(), m.agent_id.clone()))
+            .unwrap_or_default();
         self.events.publish(OfficeEvent::Mission {
             mission_id: id.to_string(),
-            project: self
-                .missions
-                .lock()
-                .unwrap()
-                .get(id)
-                .map(|m| m.project.clone())
-                .unwrap_or_default(),
+            agent_id,
+            project,
             status: status.to_string(),
             message: Some(note.to_string()),
         });
