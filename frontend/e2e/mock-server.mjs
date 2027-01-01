@@ -213,7 +213,7 @@ const server = http.createServer((req, res) => {
           status: mission.status,
           message: 'mission démarrée (mock)',
         });
-        setTimeout(() => broadcast({ type: 'toolUsed', missionId: mission.id, tool: 'Read' }), 200);
+        setTimeout(() => broadcast({ type: 'toolUsed', missionId: mission.id, agentId: mission.agentId, tool: 'Read' }), 200);
         json(200, { id: mission.id, status: mission.status, note: 'mission démarrée (mock)' });
       });
       return;
