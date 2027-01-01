@@ -52,8 +52,9 @@ export function MissionPanel() {
         agent_id: targetAgentId || undefined,
       });
 
-      // Le POST confirme la création : conserver une référence optimiste stable
-      // jusqu'à ce que le GET /missions confirme la persistance côté backend.
+      // Le POST est l'accusé de création : mettre à jour l'interface immédiatement.
+      // La synchronisation REST est déjà déclenchée par l'événement WebSocket
+      // « mission » dans App ; ne pas bloquer le formulaire sur des GET répétés.
       const createdMission = {
         id: created.id,
         project,
@@ -69,28 +70,9 @@ export function MissionPanel() {
       };
       const currentMissions = useOfficeStore.getState().missions;
       if (!currentMissions.some((mission) => mission.id === created.id)) {
-        useOfficeStore.getState().addMission(createdMission);
-      }
-
-      // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
-      // On synchronise explicitement l'état UI et on tolère ce court délai backend.
-      let synchronized = false;
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        const { live, historique } = await api.missions();
-        const ids = new Set(live.map((mission) => mission.id));
-        const all = [...live, ...historique.filter((mission) => !ids.has(mission.id))];
-        synchronized = all.some((mission) => mission.id === created.id);
-        // Une lecture REST momentanément en retard ne doit jamais effacer
-        // la mission confirmée par le POST. On la conserve jusqu'à ce que le
-        // backend la renvoie, puis la version serveur devient la référence.
-        const snapshot = synchronized
-          ? all
-          : [createdMission, ...all.filter((mission) => mission.id !== created.id)];
         useOfficeStore.getState().setMissions(
-          snapshot.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+          [createdMission, ...currentMissions].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
-        if (synchronized) break;
-        if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250));
       }
 
       setInstruction('');
