@@ -29,7 +29,7 @@ export function MissionPanel() {
     if (missionDraftDepartment) setDepartment(missionDraftDepartment);
     setTargetAgentId(missionDraftAgentId);
     closeMissionDraft();
-  }, [missionDraftOpen, missionDraftDepartment, closeMissionDraft]);
+  }, [missionDraftOpen, missionDraftDepartment, missionDraftAgentId, closeMissionDraft]);
   /* eslint-enable react/set-state-in-effect */
 
   useEffect(() => {
