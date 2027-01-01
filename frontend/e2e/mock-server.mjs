@@ -214,7 +214,10 @@ const server = http.createServer((req, res) => {
           status: mission.status,
           message: 'mission démarrée (mock)',
         });
-        setTimeout(() => broadcast({ type: 'toolUsed', missionId: mission.id, agentId: mission.agentId, tool: 'Read' }), 200);
+        // Le mock persiste l'activité avant de la diffuser : le GET /missions
+        // et le flux WebSocket décrivent ainsi le même état, sans course de 200 ms.
+        mission.toolsUsed.push('Read');
+        broadcast({ type: 'toolUsed', missionId: mission.id, agentId: mission.agentId, tool: 'Read' });
         json(200, { id: mission.id, status: mission.status, note: 'mission démarrée (mock)' });
       });
       return;
