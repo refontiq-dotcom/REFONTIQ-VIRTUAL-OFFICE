@@ -52,23 +52,24 @@ export function MissionPanel() {
         agent_id: targetAgentId || undefined,
       });
 
-      // Le POST confirme la création : rendre la mission immédiatement visible,
-      // même si le GET /missions ou l'événement WebSocket arrive plus tard.
+      // Le POST confirme la création : conserver une référence optimiste stable
+      // jusqu'à ce que le GET /missions confirme la persistance côté backend.
+      const createdMission = {
+        id: created.id,
+        project,
+        projectPath: '',
+        department: department || departments[0]?.name || '',
+        instruction: instruction.trim(),
+        permissionMode: mode,
+        status: created.status as 'demarree' | 'en_cours',
+        createdAt: new Date().toISOString(),
+        toolsUsed: [],
+        recentOutput: [],
+        agentId: targetAgentId || undefined,
+      };
       const currentMissions = useOfficeStore.getState().missions;
       if (!currentMissions.some((mission) => mission.id === created.id)) {
-        useOfficeStore.getState().addMission({
-          id: created.id,
-          project,
-          projectPath: '',
-          department: department || departments[0]?.name || '',
-          instruction: instruction.trim(),
-          permissionMode: mode,
-          status: created.status as 'demarree' | 'en_cours',
-          createdAt: new Date().toISOString(),
-          toolsUsed: [],
-          recentOutput: [],
-          agentId: targetAgentId || undefined,
-        });
+        useOfficeStore.getState().addMission(createdMission);
       }
 
       // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
@@ -79,8 +80,14 @@ export function MissionPanel() {
         const ids = new Set(live.map((mission) => mission.id));
         const all = [...live, ...historique.filter((mission) => !ids.has(mission.id))];
         synchronized = all.some((mission) => mission.id === created.id);
+        // Une lecture REST momentanément en retard ne doit jamais effacer
+        // la mission confirmée par le POST. On la conserve jusqu'à ce que le
+        // backend la renvoie, puis la version serveur devient la référence.
+        const snapshot = synchronized
+          ? all
+          : [createdMission, ...all.filter((mission) => mission.id !== created.id)];
         useOfficeStore.getState().setMissions(
-          all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+          snapshot.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
         if (synchronized) break;
         if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250));
