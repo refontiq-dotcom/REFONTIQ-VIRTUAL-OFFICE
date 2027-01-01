@@ -147,7 +147,7 @@ export type OfficeEvent =
   | { type: 'agentState'; agentId: string; state: string; detail?: string }
   | { type: 'mission'; missionId: string; project: string; status: string; message?: string }
   | { type: 'session'; sessionId: string; name?: string; cwd?: string; status: string }
-  | { type: 'toolUsed'; missionId: string; tool: string }
+  | { type: 'toolUsed'; missionId: string; agentId?: string; tool: string }
   | { type: 'welcome'; message: string };
 
 /** Normalise les missions live (camelCase) et SQLite (snake_case) en un seul modèle UI. */
