@@ -21,6 +21,7 @@ pub struct Db {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MissionRow {
     pub id: String,
+    pub agent_id: Option<String>,
     pub project: String,
     pub department: String,
     pub instruction: String,
@@ -67,6 +68,7 @@ impl Db {
             "
             CREATE TABLE IF NOT EXISTS missions (
                 id TEXT PRIMARY KEY,
+                agent_id TEXT,
                 project TEXT NOT NULL,
                 department TEXT NOT NULL,
                 instruction TEXT NOT NULL,
@@ -92,16 +94,25 @@ impl Db {
             CREATE INDEX IF NOT EXISTS idx_missions_status ON missions(status);
             ",
         )?;
-        // Bases créées avant le lien mission-agent : ajout des colonnes.
-        for column in ["agent_id", "session_id"] {
-            let present: bool = conn.query_row(
-                "SELECT COUNT(*) > 0 FROM pragma_table_info('missions') WHERE name = ?1",
-                params![column],
-                |r| r.get(0),
-            )?;
-            if !present {
-                conn.execute_batch(&format!("ALTER TABLE missions ADD COLUMN {column} TEXT"))?;
-            }
+        // Migration rétrocompatible des bases créées avant l’association mission-agent.
+        let has_agent_id = {
+            let mut statement = conn.prepare("PRAGMA table_info(missions)")?;
+            let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
+            let found = columns.filter_map(|column| column.ok()).any(|name| name == "agent_id");
+            found
+        };
+        if !has_agent_id {
+            conn.execute("ALTER TABLE missions ADD COLUMN agent_id TEXT", [])?;
+        }
+        // Ajout colonne session_id si absente
+        let has_session_id = {
+            let mut statement = conn.prepare("PRAGMA table_info(missions)")?;
+            let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
+            let found = columns.filter_map(|column| column.ok()).any(|name| name == "session_id");
+            found
+        };
+        if !has_session_id {
+            conn.execute("ALTER TABLE missions ADD COLUMN session_id TEXT", [])?;
         }
         Ok(())
     }
@@ -217,12 +228,44 @@ mod tests {
     }
 
     #[test]
+    fn migration_ajoute_agent_id_aux_bases_existantes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("office.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE missions (
+                    id TEXT PRIMARY KEY,
+                    project TEXT NOT NULL,
+                    department TEXT NOT NULL,
+                    instruction TEXT NOT NULL,
+                    permission_mode TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    ended_at TEXT,
+                    exit_code INTEGER
+                );",
+            ).unwrap();
+        }
+        let db = Db::open(tmp.path()).unwrap();
+        let columns = {
+            let conn = db.lock().unwrap();
+            let mut statement = conn.prepare("PRAGMA table_info(missions)").unwrap();
+            let rows = statement.query_map([], |row| row.get::<_, String>(1)).unwrap();
+            let values = rows.collect::<rusqlite::Result<Vec<_>>>().unwrap();
+            values
+        };
+        assert!(columns.iter().any(|column| column == "agent_id"));
+    }
+
+    #[test]
     fn mission_roundtrip() {
         let tmp = tempfile::tempdir().unwrap();
         let db = Db::open(tmp.path()).unwrap();
         let now = "2026-12-31T00:00:00Z";
         let m = MissionRow {
             id: "m-1".into(),
+            agent_id: Some("agent-1".into()),
             project: "saas".into(),
             department: "Développement logiciel".into(),
             instruction: "Ajouter une route".into(),

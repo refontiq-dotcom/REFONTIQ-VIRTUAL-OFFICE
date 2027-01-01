@@ -199,6 +199,7 @@ const server = http.createServer((req, res) => {
           department: String(body.department ?? DEPARTMENTS[0]),
           instruction: String(body.instruction ?? ''),
           permissionMode: String(body.permission_mode ?? 'manual'),
+          agentId: body.agent_id ? String(body.agent_id) : undefined,
           status: 'en_cours',
           createdAt: new Date().toISOString(),
           toolsUsed: [],
@@ -208,11 +209,15 @@ const server = http.createServer((req, res) => {
         broadcast({
           type: 'mission',
           missionId: mission.id,
+          agentId: mission.agentId,
           project: mission.project,
           status: mission.status,
           message: 'mission démarrée (mock)',
         });
-        broadcast({ type: 'toolUsed', missionId: mission.id, tool: 'Read' });
+        // Le mock persiste l'activité avant de la diffuser : le GET /missions
+        // et le flux WebSocket décrivent ainsi le même état, sans course de 200 ms.
+        mission.toolsUsed.push('Read');
+        broadcast({ type: 'toolUsed', missionId: mission.id, agentId: mission.agentId, tool: 'Read' });
         json(200, { id: mission.id, status: mission.status, note: 'mission démarrée (mock)' });
       });
       return;
@@ -251,7 +256,11 @@ const server = http.createServer((req, res) => {
 
     // Point de contrôle dédié aux tests : coupe le flux WS (scénario de reconnexion).
     case url.pathname === '/__test/drop-ws' && req.method === 'POST':
-      for (const client of wss.clients) client.terminate();
+      // Fermer proprement le socket pour exercer le vrai cycle close → retry
+      // du navigateur, plutôt que de simuler une coupure TCP brutale non fiable.
+      for (const client of wss.clients) {
+        if (client.readyState === 1) client.close(1012, 'test reconnect');
+      }
       return json(200, { dropped: true });
 
     // Point de contrôle dédié aux tests : réinitialise l'état des missions.

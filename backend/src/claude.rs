@@ -269,7 +269,7 @@ impl ClaudeBridge {
         let session_id = uuid::Uuid::new_v4().to_string();
         let state = MissionState {
             id: id.to_string(),
-            agent_id: agent_id.map(String::from),
+            agent_id: agent_id.map(str::to_string),
             session_id: session_id.clone(),
             project: project.to_string(),
             project_path: project_path.to_string(),
@@ -287,6 +287,7 @@ impl ClaudeBridge {
         // Enregistrement persistant (base SQLite) + événement.
         let row = crate::db::MissionRow {
             id: id.to_string(),
+            agent_id: agent_id.map(str::to_string),
             project: project.to_string(),
             department: department.to_string(),
             instruction: instruction.to_string(),
@@ -308,6 +309,7 @@ impl ClaudeBridge {
         self.db.record_authorization(&auth)?;
         self.events.publish(OfficeEvent::Mission {
             mission_id: id.into(),
+            agent_id: agent_id.map(str::to_string),
             project: project.into(),
             status: "demarree".into(),
             message: Some(instruction.chars().take(120).collect()),
@@ -458,15 +460,13 @@ impl ClaudeBridge {
             existing.exit_code = code.map(|c| c as i64);
             let _ = self.db.insert_mission(&existing);
         }
+        let (project, agent_id) = self.missions.lock().unwrap().get(id)
+            .map(|m| (m.project.clone(), m.agent_id.clone()))
+            .unwrap_or_default();
         self.events.publish(OfficeEvent::Mission {
             mission_id: id.to_string(),
-            project: self
-                .missions
-                .lock()
-                .unwrap()
-                .get(id)
-                .map(|m| m.project.clone())
-                .unwrap_or_default(),
+            agent_id,
+            project,
             status: status.to_string(),
             message: Some(note.to_string()),
         });
@@ -495,6 +495,7 @@ impl ClaudeBridge {
             .unwrap_or_default();
         let mut m = self.missions.lock().unwrap();
         let Some(ms) = m.get_mut(id) else { return };
+        let agent_id = ms.agent_id.clone();
         for name in tools {
             if !ms.tools_used.contains(&name) {
                 ms.tools_used.push(name.clone());
@@ -503,6 +504,7 @@ impl ClaudeBridge {
                 ms.last_tool = Some(name.clone());
                 self.events.publish(OfficeEvent::ToolUsed {
                     mission_id: id.to_string(),
+                    agent_id: agent_id.clone(),
                     tool: name,
                 });
             }

@@ -52,40 +52,31 @@ export function MissionPanel() {
         agent_id: agentId || undefined,
       });
 
-      // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
-      // On synchronise explicitement l'état UI et on tolère ce court délai backend.
-      let synchronized = false;
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        const { live, historique } = await api.missions();
-        const ids = new Set(live.map((mission) => mission.id));
-        const all = [...live, ...historique.filter((mission) => !ids.has(mission.id))];
-        synchronized = all.some((mission) => mission.id === created.id);
+      // Le POST est l'accusé de création : mettre à jour l'interface immédiatement.
+      // La synchronisation REST est déjà déclenchée par l'événement WebSocket
+      // « mission » dans App ; ne pas bloquer le formulaire sur des GET répétés.
+      const createdMission = {
+        id: created.id,
+        project,
+        projectPath: '',
+        department: department || departments[0]?.name || '',
+        instruction: instruction.trim(),
+        permissionMode: mode,
+        status: created.status as 'demarree' | 'en_cours',
+        createdAt: new Date().toISOString(),
+        toolsUsed: [],
+        recentOutput: [],
+        agentId: agentId || undefined,
+      };
+      const currentMissions = useOfficeStore.getState().missions;
+      if (!currentMissions.some((mission) => mission.id === created.id)) {
         useOfficeStore.getState().setMissions(
-          all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+          [createdMission, ...currentMissions].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
-        if (synchronized) break;
-        if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250));
       }
 
-      // Le POST est la confirmation de création. Si la lecture de la liste
-      // reste momentanément en retard, afficher immédiatement la mission
-      // retournée par le backend plutôt que laisser l'interface vide.
-      if (!synchronized) {
-        const store = useOfficeStore.getState();
-        store.addMission({
-          id: created.id,
-          project,
-          projectPath: '',
-          department: department || departments[0]?.name || '',
-          instruction: instruction.trim(),
-          permissionMode: mode,
-          status: created.status as 'demarree' | 'en_cours',
-          createdAt: new Date().toISOString(),
-          toolsUsed: [],
-          recentOutput: [],
-        });
-      }
       setInstruction('');
+      setAgentId('');
     } catch (e) {
       fail(e);
     } finally {

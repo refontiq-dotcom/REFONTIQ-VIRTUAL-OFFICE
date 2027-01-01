@@ -58,7 +58,17 @@ function getMeetingPosition(agent: Agent): Vec3 {
   const dept = departmentIndex(agent.department);
   const floor = Math.floor(dept / 2);
   const side = dept % 2;
-  return [side === 0 ? -15 : 15, floor * 8 + 0.12, 0];
+  // Les salles de réunion sont positionnées en bout de chaque aile du plateau.
+  // Chaque avatar rejoint une place autour de la table plutôt que le centre du couloir.
+  const meetingX = (side === 0 ? -30 : 0) + 22;
+  const meetingZ = side === 0 ? -16 : 16;
+  const seat = hash(agent.id) % 6;
+  const angle = (seat / 6) * Math.PI * 2;
+  return [
+    meetingX + Math.cos(angle) * 3.2,
+    floor * 8 + 0.12,
+    meetingZ + Math.sin(angle) * 3.2,
+  ];
 }
 
 export function AgentCharacters() {
