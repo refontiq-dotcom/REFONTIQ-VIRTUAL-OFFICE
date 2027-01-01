@@ -3,6 +3,7 @@ import { MissionPanel } from './components/MissionPanel';
 import { useOfficeStore } from './store';
 import type { AgentState } from './store';
 import { api, createEventSocket, type OfficeEvent } from './lib/api';
+import { ImmersiveCrosshair, ImmersiveHUD } from './components/CameraController';
 
 const Scene = lazy(() => import('./components/Scene'));
 
@@ -95,9 +96,7 @@ export function App() {
       </Suspense>
 
       {/* UI Overlay - panels latéraux */}
-      <div
-        className="office-overlay"
-      >
+      <div className="office-overlay">
         <Header connected={connected} />
         <div className="office-content">
           <SidePanel />
@@ -107,6 +106,10 @@ export function App() {
         <MobileToolbar />
         <MissionPanel />
       </div>
+
+      {/* Immersive HUD + Crosshair (overlay au-dessus du Canvas) */}
+      <ImmersiveCrosshair />
+      <ImmersiveHUD />
     </div>
   );
 }
