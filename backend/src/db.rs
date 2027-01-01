@@ -139,6 +139,18 @@ impl Db {
         Ok(rows)
     }
 
+    /// Clôt les missions restées ouvertes après l'arrêt d'un précédent backend :
+    /// plus aucun processus n'est suivi pour elles. Renvoie leur nombre.
+    pub fn interrupt_orphan_missions(&self, ended_at: &str) -> Result<usize> {
+        let c = self.lock()?;
+        let n = c.execute(
+            "UPDATE missions SET status = 'interrompue', ended_at = ?1
+             WHERE status IN ('demarree', 'en_cours')",
+            params![ended_at],
+        )?;
+        Ok(n)
+    }
+
     pub fn record_authorization(&self, a: &AuthorizationRow) -> Result<()> {
         let c = self.lock()?;
         c.execute(
@@ -207,5 +219,37 @@ mod tests {
         let list = db.list_missions().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].project, "saas");
+    }
+
+    #[test]
+    fn missions_orphelines_interrompues() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Db::open(tmp.path()).unwrap();
+        for (id, status) in [("a", "demarree"), ("b", "en_cours"), ("c", "terminee")] {
+            db.insert_mission(&MissionRow {
+                id: id.into(),
+                project: "saas".into(),
+                department: "Développement logiciel".into(),
+                instruction: "test".into(),
+                permission_mode: "plan".into(),
+                status: status.into(),
+                created_at: "2026-12-31T00:00:00Z".into(),
+                ended_at: None,
+                exit_code: None,
+            })
+            .unwrap();
+        }
+        let now = "2027-01-01T00:00:00Z";
+        assert_eq!(db.interrupt_orphan_missions(now).unwrap(), 2);
+        for m in db.list_missions().unwrap() {
+            if m.id == "c" {
+                assert_eq!(m.status, "terminee");
+                assert!(m.ended_at.is_none());
+            } else {
+                assert_eq!(m.status, "interrompue");
+                assert_eq!(m.ended_at.as_deref(), Some(now));
+            }
+        }
+        assert_eq!(db.interrupt_orphan_missions(now).unwrap(), 0);
     }
 }
