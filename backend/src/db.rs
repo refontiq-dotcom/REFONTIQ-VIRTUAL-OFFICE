@@ -221,5 +221,6 @@ mod tests {
         let list = db.list_missions().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].project, "saas");
+        assert_eq!(list[0].agent_id.as_deref(), Some("agent-1"));
     }
 }
