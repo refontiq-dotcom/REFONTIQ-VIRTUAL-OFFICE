@@ -53,6 +53,7 @@ export interface Mission {
   exitCode?: number;
   toolsUsed: string[];
   recentOutput: string[];
+  agentId?: string;
 }
 
 export type MissionStatus =
@@ -97,6 +98,7 @@ interface OfficeState {
   notifications: Array<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }>;
   missionDraftOpen: boolean;
   missionDraftDepartment: string;
+  missionDraftAgentId: string;
 }
 
 interface OfficeActions {
@@ -112,7 +114,7 @@ interface OfficeActions {
   setProjects: (projects: Array<{ name: string; path: string }>) => void;
   setViewMode: (mode: 'isometric' | 'immersive') => void;
   setSelectedAgentId: (id: string | null) => void;
-  openMissionDraft: (department: string) => void;
+  openMissionDraft: (department: string, agentId?: string) => void;
   closeMissionDraft: () => void;
   addNotification: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   removeNotification: (id: string) => void;
@@ -152,6 +154,7 @@ function makeStore() {
       notifications: [],
       missionDraftOpen: false,
       missionDraftDepartment: '',
+      missionDraftAgentId: '',
 
       setConnected: (v: boolean) => set({ connected: v }),
 
@@ -241,11 +244,11 @@ function makeStore() {
 
       // Ouvre le panneau de mission avec le département de l'agent sélectionné
       // pré-rempli, pour lancer une mission depuis la scène 3D.
-      openMissionDraft: (department: string) =>
-        set({ missionDraftOpen: true, missionDraftDepartment: department }),
+      openMissionDraft: (department: string, agentId = '') =>
+        set({ missionDraftOpen: true, missionDraftDepartment: department, missionDraftAgentId: agentId }),
 
       closeMissionDraft: () =>
-        set({ missionDraftOpen: false, missionDraftDepartment: '' }),
+        set({ missionDraftOpen: false, missionDraftDepartment: '', missionDraftAgentId: '' }),
 
       addNotification: (message: string, type = 'info') =>
         set((s: OfficeState) => ({
