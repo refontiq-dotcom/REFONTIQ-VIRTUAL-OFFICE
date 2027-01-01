@@ -209,6 +209,7 @@ const server = http.createServer((req, res) => {
         broadcast({
           type: 'mission',
           missionId: mission.id,
+          agentId: mission.agentId,
           project: mission.project,
           status: mission.status,
           message: 'mission démarrée (mock)',
