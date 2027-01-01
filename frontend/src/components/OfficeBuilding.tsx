@@ -5,6 +5,9 @@ const FLOOR_HEIGHT = 8;
 const BUILDING_WIDTH = 60;
 const BUILDING_DEPTH = 40;
 
+// Export pour CameraController
+export { FLOOR_HEIGHT, BUILDING_WIDTH, BUILDING_DEPTH };
+
 const DEPARTMENTS = [
   { name: 'Direction générale', color: '#5477a8', accent: '#3d5a80' },
   { name: 'Architecture & conception', color: '#7a68a8', accent: '#5e4d8a' },
@@ -494,6 +497,37 @@ function createBuilding() {
       </group>
     </group>
   );
+
+  // ========================
+  // ÉCLAIRAGE INTÉRIEUR (pour mode immersif)
+  // ========================
+  for (let floor = 0; floor < 4; floor++) {
+    const y = floor * FLOOR_HEIGHT;
+
+    // Lumière ambiante par étage (hémisphère)
+    meshes.push(
+      <hemisphereLight key={`hemi-${floor}`} position={[0, y + FLOOR_HEIGHT - 0.5, 0]} intensity={0.3} groundColor="#1a1a2e" color="#3a4a5a" />
+    );
+
+    // Spots directionnels pour les zones de travail (rotation au lieu de target)
+    const spotNodes = [-20, -10, 0, 10, 20].flatMap((x) =>
+      [-2, 2].map((z) => (
+        <spotLight
+          key={`spot-${floor}-${x}-${z}`}
+          position={[x, y + FLOOR_HEIGHT - 0.3, z]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          angle={Math.PI / 4}
+          penumbra={0.5}
+          decay={2}
+          distance={15}
+          intensity={1.2}
+          color="#fff8e8"
+          castShadow
+        />
+      ))
+    ) as React.ReactNode[];
+    meshes.push(<group key={`spots-${floor}`}>{spotNodes}</group>);
+  }
 
   // ========================
   // AMÉNAGEMENTS EXTÉRIEURS

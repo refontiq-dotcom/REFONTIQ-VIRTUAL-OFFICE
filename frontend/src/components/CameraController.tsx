@@ -1,9 +1,14 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { useOfficeStore } from '../store';
+
+const FLOOR_HEIGHT = 8;
+const BUILDING_WIDTH = 60;
+const BUILDING_DEPTH = 40;
 
 /**
- * État partagé pour l'immersive (HUD, crosshair, verrouillage)
+ * État partagé pour l'immersive (HUD, crosshair, verrouillage, étage)
  */
 interface ImmersiveState {
   pointerLocked: boolean;
@@ -13,6 +18,7 @@ interface ImmersiveState {
   height: number;
   speedMultiplier: number;
   showHelp: boolean;
+  currentFloor: number;
   setPointerLocked: (v: boolean) => void;
   setYaw: (v: number) => void;
   setPitch: (v: number) => void;
@@ -21,6 +27,7 @@ interface ImmersiveState {
   setHeight: (v: number) => void;
   setSpeedMultiplier: (v: number) => void;
   setShowHelp: (v: boolean) => void;
+  setCurrentFloor: (v: number) => void;
   addYaw: (delta: number) => void;
   addPitch: (delta: number) => void;
 }
@@ -33,6 +40,7 @@ export const useImmersiveStore = create<ImmersiveState>((set) => ({
   height: 1.7,
   speedMultiplier: 1,
   showHelp: true,
+  currentFloor: 0,
   setPointerLocked: (v: boolean) => set({ pointerLocked: v }),
   setYaw: (v: number) => set({ yaw: v }),
   setPitch: (v: number) => set({ pitch: v }),
@@ -41,19 +49,21 @@ export const useImmersiveStore = create<ImmersiveState>((set) => ({
   setHeight: (v: number) => set({ height: v }),
   setSpeedMultiplier: (v: number) => set({ speedMultiplier: v }),
   setShowHelp: (v: boolean) => set({ showHelp: v }),
+  setCurrentFloor: (v: number) => set({ currentFloor: Math.max(0, Math.min(3, v)) }),
   addYaw: (delta: number) => set((s) => ({ yaw: s.yaw + delta })),
   addPitch: (delta: number) => set((s) => ({ pitch: Math.max(-Math.PI / 2, Math.min(Math.PI / 2, s.pitch + delta)) })),
 }));
 
 /**
  * Contrôles immersifs — version Canvas uniquement (pas de HTML).
- * Gère : clavier, souris, mouvement, physique.
+ * Gère : clavier, souris, mouvement, physique, changement d'étage.
  * L'état est exposé via useImmersiveStore pour le HUD externe.
  */
 export function ImmersiveControls() {
   const { camera, gl } = useThree();
   const keysRef = useRef<Set<string>>(new Set());
   const pointerLockedRef = useRef(false);
+  const initializedRef = useRef(false);
 
   const {
     setPointerLocked,
@@ -64,7 +74,13 @@ export function ImmersiveControls() {
     pitch,
     velocity,
     height,
+    currentFloor,
   } = useImmersiveStore();
+
+  const { viewMode } = useOfficeStore();
+
+  // DEBUG
+  console.log('[ImmersiveControls] mounted, viewMode=', viewMode, 'pointerLocked=', pointerLockedRef.current);
 
   // --- Verrouillage pointeur + événements clavier/souris ---
   useEffect(() => {
@@ -91,6 +107,7 @@ export function ImmersiveControls() {
     };
 
     const onKeyDownGlobal = (e: KeyboardEvent) => {
+      console.log('[ImmersiveControls] keyDown:', e.code);
       if (e.code === 'Escape') {
         document.exitPointerLock();
         useImmersiveStore.getState().setShowHelp(true);
@@ -98,6 +115,17 @@ export function ImmersiveControls() {
       if (e.code === 'KeyH') {
         const current = useImmersiveStore.getState().showHelp;
         useImmersiveStore.getState().setShowHelp(!current);
+      }
+      // Changement d'étage : PageUp / PageDown
+      if (e.code === 'PageUp') {
+        const state = useImmersiveStore.getState();
+        console.log('[ImmersiveControls] PageUp -> floor', state.currentFloor + 1);
+        state.setCurrentFloor(state.currentFloor + 1);
+      }
+      if (e.code === 'PageDown') {
+        const state = useImmersiveStore.getState();
+        console.log('[ImmersiveControls] PageDown -> floor', state.currentFloor - 1);
+        state.setCurrentFloor(state.currentFloor - 1);
       }
     };
 
@@ -118,9 +146,27 @@ export function ImmersiveControls() {
     };
   }, [gl.domElement, setPointerLocked]);
 
+  // --- Initialisation position caméra quand on entre en immersive ---
+  useEffect(() => {
+    console.log('[ImmersiveControls] init effect, viewMode=', viewMode, 'initialized=', initializedRef.current);
+    if (viewMode === 'immersive' && !initializedRef.current) {
+      // Position de départ : centre du bâtiment, RDC, hauteur œil
+      camera.position.set(0, 1.7, 0);
+      camera.rotation.set(0, 0, 0);
+      useImmersiveStore.getState().setYaw(0);
+      useImmersiveStore.getState().setPitch(0);
+      useImmersiveStore.getState().setCurrentFloor(0);
+      initializedRef.current = true;
+      console.log('[ImmersiveControls] camera positioned at', camera.position.toArray());
+    } else if (viewMode !== 'immersive') {
+      initializedRef.current = false;
+    }
+  }, [viewMode, camera]);
+
   // --- Boucle de mouvement (useFrame) ---
   useFrame((_, delta) => {
     if (!pointerLockedRef.current) return;
+    console.log('[ImmersiveControls] frame, delta=', delta, 'pos=', camera.position.toArray(), 'vel=', velocity);
 
     // Direction selon yaw
     const forward = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
@@ -172,11 +218,27 @@ export function ImmersiveControls() {
       setVelocityFn((v) => ({ ...v, y: 0 }));
     }
 
+    // --- Changement d'étage (téléportation fluide via PageUp/PageDown) ---
+    const targetFloorY = currentFloor * FLOOR_HEIGHT + targetHeight;
+    if (Math.abs(camera.position.y - targetFloorY) > 0.5) {
+      // Lissage vers l'étage cible
+      // eslint-disable-next-line react/immutability, react/immutability
+      camera.position.y += (targetFloorY - camera.position.y) * 5 * delta;
+    }
+
     // Application mouvement horizontal
     // eslint-disable-next-line react/immutability, react/immutability
     camera.position.x += velocity.x * delta;
     // eslint-disable-next-line react/immutability, react/immutability
     camera.position.z += velocity.z * delta;
+
+    // --- Collision murs (bâtiment 60x40, centré à 0,0) ---
+    const halfW = BUILDING_WIDTH / 2 - 0.5; // marge 0.5m
+    const halfD = BUILDING_DEPTH / 2 - 0.5;
+    // eslint-disable-next-line react/immutability, react/immutability
+    camera.position.x = Math.max(-halfW, Math.min(halfW, camera.position.x));
+    // eslint-disable-next-line react/immutability, react/immutability
+    camera.position.z = Math.max(-halfD, Math.min(halfD, camera.position.z));
 
     // Rotation caméra
     // eslint-disable-next-line react/immutability, react/immutability
@@ -195,6 +257,7 @@ export function ImmersiveControls() {
  */
 export function ImmersiveCrosshair() {
   const { pointerLocked } = useImmersiveStore();
+  console.log('[ImmersiveCrosshair] pointerLocked=', pointerLocked);
   if (!pointerLocked) return null;
 
   return (
@@ -227,8 +290,11 @@ export function ImmersiveCrosshair() {
  * HUD immersif — à placer DANS l'overlay React (hors Canvas)
  */
 export function ImmersiveHUD() {
-  const { pointerLocked, speedMultiplier, height, showHelp, setShowHelp } = useImmersiveStore();
+  const { pointerLocked, speedMultiplier, height, showHelp, setShowHelp, currentFloor } = useImmersiveStore();
+  console.log('[ImmersiveHUD] pointerLocked=', pointerLocked, 'currentFloor=', currentFloor);
   if (!pointerLocked) return null;
+
+  const floorNames = ['RDC', 'Étage 1', 'Étage 2', 'Étage 3'];
 
   return (
     <div
@@ -264,10 +330,12 @@ export function ImmersiveHUD() {
         <kbd style={{ color: '#06d6a0' }}>A / Q</kbd><span>Gauche</span>
         <kbd style={{ color: '#06d6a0' }}>D</kbd><span>Droite</span>
         <kbd style={{ color: '#06d6a0' }}>Shift</kbd><span>Course ×3</span>
-        <kbd style={{ color: '#06d6a0' }}>E</kbd><span>Monter</span>
-        <kbd style={{ color: '#06d6a0' }}>Q</kbd><span>Descendre</span>
+        <kbd style={{ color: '#06d6a0' }}>E</kbd><span>Monter (vol)</span>
+        <kbd style={{ color: '#06d6a0' }}>Q</kbd><span>Descendre (vol)</span>
         <kbd style={{ color: '#06d6a0' }}>Espace</kbd><span>Sauter</span>
         <kbd style={{ color: '#06d6a0' }}>Ctrl</kbd><span>Accroupi</span>
+        <kbd style={{ color: '#06d6a0' }}>PgUp</kbd><span>Étage +</span>
+        <kbd style={{ color: '#06d6a0' }}>PgDn</kbd><span>Étage -</span>
         <kbd style={{ color: '#06d6a0' }}>Échap</kbd><span>Quitter</span>
       </div>
 
@@ -292,8 +360,10 @@ export function ImmersiveHUD() {
       </div>
 
       <div style={{ marginTop: '8px', fontSize: '10px', color: '#888' }}>
-        Hauteur caméra : <strong style={{ color: '#fff' }}>{height.toFixed(1)}m</strong>
-        {height < 1.5 && <span style={{ color: '#06d6a0', marginLeft: '6px' }}>● ACCROUPI</span>}
+        <div>Étage : <strong style={{ color: '#06d6a0' }}>{floorNames[currentFloor]}</strong></div>
+        <div>Hauteur caméra : <strong style={{ color: '#fff' }}>{height.toFixed(1)}m</strong>
+          {height < 1.5 && <span style={{ color: '#06d6a0', marginLeft: '6px' }}>● ACCROUPI</span>}
+        </div>
       </div>
     </div>
   );

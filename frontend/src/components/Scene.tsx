@@ -8,6 +8,8 @@ import { useOfficeStore } from '../store';
 export default function Scene() {
   const viewMode = useOfficeStore((s) => s.viewMode);
   const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+  const isImmersive = viewMode === 'immersive' && !isTouchDevice;
+  console.log('[Scene] viewMode =', viewMode, '| isImmersive =', isImmersive);
   return (
     <Canvas
       camera={{ position: [60, 55, 70], fov: 45 }}
@@ -17,8 +19,9 @@ export default function Scene() {
       <PerspectiveCamera makeDefault position={[60, 55, 70]} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[40, 80, 40]} intensity={1.4} castShadow />
-      {viewMode === 'isometric' || isTouchDevice ? (
+      {!isImmersive && (
         <OrbitControls
+          key="orbit"
           target={[0, 14, 0]}
           enablePan={true}
           enableZoom={true}
@@ -28,9 +31,8 @@ export default function Scene() {
           minDistance={20}
           maxDistance={250}
         />
-      ) : (
-        <ImmersiveControls />
       )}
+      {isImmersive && <ImmersiveControls key="immersive" />}
       <OfficeBuilding />
       <AgentCharacters />
     </Canvas>

@@ -206,7 +206,10 @@ function SidePanel() {
             Isométrique
           </button>
           <button
-            onClick={() => setViewMode('immersive')}
+            onClick={() => {
+              console.log('[SidePanel] Clic Immersive → setViewMode(immersive)');
+              setViewMode('immersive');
+            }}
             style={{
               flex: 1,
               padding: '8px',
