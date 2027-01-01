@@ -56,7 +56,6 @@ export interface Mission {
   exitCode?: number;
   toolsUsed: string[];
   recentOutput: string[];
-  agentId?: string;
 }
 
 export type MissionStatus =
