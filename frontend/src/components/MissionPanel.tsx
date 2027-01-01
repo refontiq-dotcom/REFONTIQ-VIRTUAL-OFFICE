@@ -21,10 +21,6 @@ export function MissionPanel() {
   const [sending, setSending] = useState(false);
   const notice = notifications.at(-1);
 
-  // Ouverture pré-remplie depuis le panneau de détail 3D : quand un agent est
-  // sélectionné dans la scène, on ouvre le formulaire avec son département.
-  // C'est une synchronisation store Zustand (système externe) vers l'état local
-  // du formulaire, le setState dans l'effet est ici le pattern attendu.
   /* eslint-disable react/set-state-in-effect */
   useEffect(() => {
     if (!missionDraftOpen) return;
@@ -46,12 +42,25 @@ export function MissionPanel() {
   async function launch() {
     setSending(true);
     try {
-      await api.createMission({
+      const created = await api.createMission({
         project,
         department: department || departments[0]?.name || '',
         instruction: instruction.trim(),
         permission_mode: mode,
       });
+
+      // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
+      // On synchronise explicitement l'état UI et on tolère ce court délai backend.
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const { live, historique } = await api.missions();
+        const ids = new Set(live.map((mission) => mission.id));
+        const all = [...live, ...historique.filter((mission) => !ids.has(mission.id))];
+        useOfficeStore.getState().setMissions(
+          all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        );
+        if (all.some((mission) => mission.id === created.id)) break;
+        if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
       setInstruction('');
     } catch (e) {
       fail(e);
@@ -85,7 +94,7 @@ export function MissionPanel() {
             <textarea rows={3} value={instruction} onChange={(e) => setInstruction(e.target.value)} />
           </label>
           <button type="button" disabled={!connected || sending || !project || !instruction.trim()} onClick={launch}>
-            Lancer la mission
+            {sending ? 'Lancement…' : 'Lancer la mission'}
           </button>
           {running.map((m) => (
             <div className="mission-row" key={m.id}>
