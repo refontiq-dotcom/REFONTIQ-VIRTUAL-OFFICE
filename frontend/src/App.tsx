@@ -350,7 +350,7 @@ function MobileToolbar() {
 }
 
 function DetailPanel() {
-  const { selectedAgentId, agents } = useOfficeStore();
+  const { selectedAgentId, agents, openMissionDraft } = useOfficeStore();
   const agent = selectedAgentId ? agents.get(selectedAgentId) : null;
 
   if (!agent) {
@@ -423,6 +423,25 @@ function DetailPanel() {
           {agent.skills.length ? agent.skills.join(', ') : '—'}
         </dd>
       </dl>
+
+      <button
+        type="button"
+        onClick={() => openMissionDraft(agent.department)}
+        style={{
+          marginTop: '14px',
+          width: '100%',
+          padding: '10px',
+          border: '1px solid rgba(6,214,160,0.5)',
+          background: 'rgba(6,214,160,0.15)',
+          color: '#06d6a0',
+          borderRadius: '6px',
+          cursor: 'pointer',
+          fontSize: '13px',
+          fontWeight: 600,
+        }}
+      >
+        Lancer une mission pour {agent.displayName}
+      </button>
     </aside>
   );
 }

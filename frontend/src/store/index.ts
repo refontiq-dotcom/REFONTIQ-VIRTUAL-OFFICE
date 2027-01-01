@@ -95,6 +95,8 @@ interface OfficeState {
   viewMode: 'isometric' | 'immersive';
   selectedAgentId: string | null;
   notifications: Array<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }>;
+  missionDraftOpen: boolean;
+  missionDraftDepartment: string;
 }
 
 interface OfficeActions {
@@ -110,6 +112,8 @@ interface OfficeActions {
   setProjects: (projects: Array<{ name: string; path: string }>) => void;
   setViewMode: (mode: 'isometric' | 'immersive') => void;
   setSelectedAgentId: (id: string | null) => void;
+  openMissionDraft: (department: string) => void;
+  closeMissionDraft: () => void;
   addNotification: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   removeNotification: (id: string) => void;
   // PHASE 4: Synchronisation sessions ↔ agents
@@ -146,6 +150,8 @@ function makeStore() {
       viewMode: 'isometric' as const,
       selectedAgentId: null,
       notifications: [],
+      missionDraftOpen: false,
+      missionDraftDepartment: '',
 
       setConnected: (v: boolean) => set({ connected: v }),
 
@@ -232,6 +238,14 @@ function makeStore() {
       setViewMode: (mode: 'isometric' | 'immersive') => set({ viewMode: mode }),
 
       setSelectedAgentId: (id: string | null) => set({ selectedAgentId: id }),
+
+      // Ouvre le panneau de mission avec le département de l'agent sélectionné
+      // pré-rempli, pour lancer une mission depuis la scène 3D.
+      openMissionDraft: (department: string) =>
+        set({ missionDraftOpen: true, missionDraftDepartment: department }),
+
+      closeMissionDraft: () =>
+        set({ missionDraftOpen: false, missionDraftDepartment: '' }),
 
       addNotification: (message: string, type = 'info') =>
         set((s: OfficeState) => ({

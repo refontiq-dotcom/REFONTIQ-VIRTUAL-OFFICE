@@ -9,7 +9,10 @@ const MODES = [
 ];
 
 export function MissionPanel() {
-  const { projects, departments, missions, notifications, connected } = useOfficeStore();
+  const {
+    projects, departments, missions, notifications, connected,
+    missionDraftOpen, missionDraftDepartment, closeMissionDraft,
+  } = useOfficeStore();
   const [open, setOpen] = useState(false);
   const [project, setProject] = useState('');
   const [department, setDepartment] = useState('');
@@ -17,6 +20,19 @@ export function MissionPanel() {
   const [mode, setMode] = useState('plan');
   const [sending, setSending] = useState(false);
   const notice = notifications.at(-1);
+
+  // Ouverture pré-remplie depuis le panneau de détail 3D : quand un agent est
+  // sélectionné dans la scène, on ouvre le formulaire avec son département.
+  // C'est une synchronisation store Zustand (système externe) vers l'état local
+  // du formulaire, le setState dans l'effet est ici le pattern attendu.
+  /* eslint-disable react/set-state-in-effect */
+  useEffect(() => {
+    if (!missionDraftOpen) return;
+    setOpen(true);
+    if (missionDraftDepartment) setDepartment(missionDraftDepartment);
+    closeMissionDraft();
+  }, [missionDraftOpen, missionDraftDepartment, closeMissionDraft]);
+  /* eslint-enable react/set-state-in-effect */
 
   useEffect(() => {
     if (!notice) return;
