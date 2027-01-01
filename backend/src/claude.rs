@@ -489,11 +489,13 @@ impl ClaudeBridge {
             .unwrap_or_default();
         let mut m = self.missions.lock().unwrap();
         let Some(ms) = m.get_mut(id) else { return };
+        let agent_id = ms.agent_id.clone();
         for name in tools {
             if !ms.tools_used.contains(&name) {
                 ms.tools_used.push(name.clone());
                 self.events.publish(OfficeEvent::ToolUsed {
                     mission_id: id.to_string(),
+                    agent_id: agent_id.clone(),
                     tool: name,
                 });
             }
