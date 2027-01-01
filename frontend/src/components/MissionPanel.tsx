@@ -52,6 +52,25 @@ export function MissionPanel() {
         agent_id: targetAgentId || undefined,
       });
 
+      // Le POST confirme la création : rendre la mission immédiatement visible,
+      // même si le GET /missions ou l'événement WebSocket arrive plus tard.
+      const currentMissions = useOfficeStore.getState().missions;
+      if (!currentMissions.some((mission) => mission.id === created.id)) {
+        useOfficeStore.getState().addMission({
+          id: created.id,
+          project,
+          projectPath: '',
+          department: department || departments[0]?.name || '',
+          instruction: instruction.trim(),
+          permissionMode: mode,
+          status: created.status as 'demarree' | 'en_cours',
+          createdAt: new Date().toISOString(),
+          toolsUsed: [],
+          recentOutput: [],
+          agentId: targetAgentId || undefined,
+        });
+      }
+
       // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
       // On synchronise explicitement l'état UI et on tolère ce court délai backend.
       let synchronized = false;
