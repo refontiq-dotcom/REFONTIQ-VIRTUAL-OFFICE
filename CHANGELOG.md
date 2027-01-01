@@ -12,6 +12,18 @@ Toutes les versions suivent [Semantic Versioning](https://semver.org/) et [Keep 
 - Interface : lancement et arrêt des missions, liste des projets, reconnexion, scène 3D chargée à part.
 - Configuration : plus de chemins personnels codés en dur ; `PROJETS_ROOT` ou `projects_root`.
 
+### Stabilisation du lint frontend (commit `5c3adb4`)
+
+- `AgentCharacters.tsx` : dépendance `agent` ajoutée au `useEffect` de déplacement vers le poste.
+- `CameraController.tsx` : directives oxlint ciblées sur la mutation de `camera` dans `useFrame` (pattern canonique React Three Fiber).
+- Lint frontend à 0 avertissement, build Vite et tests Rust inchangés.
+
+### Lancement de mission depuis la scène 3D (commit `a2d2e28`)
+
+- Store : `missionDraftOpen` / `missionDraftDepartment` + actions `openMissionDraft` / `closeMissionDraft`.
+- Panneau de détail (agent sélectionné en 3D) : bouton « Lancer une mission pour <agent> » qui ouvre le formulaire de mission avec le département de l'agent pré-sélectionné.
+- Parcours validé : clic sur un agent → panneau de détail → bouton → formulaire pré-rempli (projet et permissions restant à renseigner par l'utilisateur).
+
 ---
 
 ## [0.5.0] — 2026-12-31 — PHASE 4 : Synchronisation temps réel
