@@ -86,25 +86,6 @@ export function MissionPanel() {
         if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250));
       }
 
-      // Le POST est la confirmation de création. Si la lecture de la liste
-      // reste momentanément en retard, afficher immédiatement la mission
-      // retournée par le backend plutôt que laisser l'interface vide.
-      if (!synchronized) {
-        const store = useOfficeStore.getState();
-        store.addMission({
-          id: created.id,
-          project,
-          projectPath: '',
-          department: department || departments[0]?.name || '',
-          instruction: instruction.trim(),
-          permissionMode: mode,
-          status: created.status as 'demarree' | 'en_cours',
-          createdAt: new Date().toISOString(),
-          toolsUsed: [],
-          recentOutput: [],
-          agentId: targetAgentId || undefined,
-        });
-      }
       setInstruction('');
       setTargetAgentId('');
     } catch (e) {
