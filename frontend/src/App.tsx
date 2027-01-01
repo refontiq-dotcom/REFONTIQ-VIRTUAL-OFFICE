@@ -15,7 +15,8 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     let ws: WebSocket | null = null;
-    let timer: number | undefined;
+    let reconnectTimer: number | undefined;
+    let connectionTimer: number | undefined;
     const store = useOfficeStore.getState;
     const refreshMissions = () =>
       api.missions().then(({ live, historique }) => {
@@ -26,20 +27,49 @@ export function App() {
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
       }).catch(console.error);
+
+    // Un seul timer de reconnexion peut être actif à la fois. Le délai de
+    // connexion évite également de rester bloqué sur un socket CONNECTING.
     const scheduleReconnect = () => {
-      if (cancelled) return;
+      if (cancelled || reconnectTimer !== undefined) return;
       store().setConnected(false);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(connectSocket, 3000);
+      window.clearTimeout(connectionTimer);
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined;
+        connectSocket();
+      }, 3000);
     };
 
     const connectSocket = () => {
       if (cancelled) return;
-      ws = createEventSocket(
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+      window.clearTimeout(connectionTimer);
+
+      // Ferme toute ancienne instance avant de créer le nouveau flux.
+      if (ws && ws.readyState < WebSocket.CLOSING) ws.close();
+
+      const socket = createEventSocket(
         handleEvent,
-        () => store().setConnected(true),
-        scheduleReconnect,
+        () => {
+          if (cancelled || ws !== socket) return;
+          window.clearTimeout(connectionTimer);
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = undefined;
+          store().setConnected(true);
+        },
+        () => {
+          if (ws !== socket) return;
+          ws = null;
+          scheduleReconnect();
+        },
       );
+      ws = socket;
+      connectionTimer = window.setTimeout(() => {
+        if (ws === socket && socket.readyState === WebSocket.CONNECTING) {
+          socket.close();
+        }
+      }, 8000);
     };
 
     const handleEvent = (ev: OfficeEvent) => {
@@ -89,8 +119,11 @@ export function App() {
         console.error('Init failed', e);
         if (!cancelled) {
           store().setConnected(false);
-          window.clearTimeout(timer);
-          timer = window.setTimeout(load, 3000);
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = undefined;
+            load();
+          }, 3000);
         }
       }
     }
@@ -98,7 +131,8 @@ export function App() {
     load();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(reconnectTimer);
+      window.clearTimeout(connectionTimer);
       ws?.close();
     };
   }, []);
