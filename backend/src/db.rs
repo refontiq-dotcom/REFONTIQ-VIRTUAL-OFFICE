@@ -224,8 +224,8 @@ mod tests {
         let columns = {
             let conn = db.lock().unwrap();
             let mut statement = conn.prepare("PRAGMA table_info(missions)").unwrap();
-            statement.query_map([], |row| row.get::<_, String>(1)).unwrap()
-                .collect::<rusqlite::Result<Vec<_>>>().unwrap()
+            let rows = statement.query_map([], |row| row.get::<_, String>(1)).unwrap();
+            rows.collect::<rusqlite::Result<Vec<_>>>().unwrap()
         };
         assert!(columns.iter().any(|column| column == "agent_id"));
     }
