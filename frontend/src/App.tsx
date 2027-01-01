@@ -82,9 +82,9 @@ export function App() {
           const mission = store().missions.find((m) => m.id === ev.missionId);
           if (mission) {
             store().updateMission(ev.missionId, { toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30) });
-            const agentId = ev.agentId ?? mission.agentId;
-            if (agentId) store().updateAgentTool(agentId, ev.tool);
           }
+          const agentId = ev.agentId ?? mission?.agentId;
+          if (agentId) store().updateAgentTool(agentId, ev.tool);
           break;
         }
         case 'mission': {
