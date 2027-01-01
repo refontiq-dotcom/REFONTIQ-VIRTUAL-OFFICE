@@ -268,8 +268,8 @@ export function ImmersiveHUD() {
       const nextFloor = state.currentFloor + (event.code === 'PageUp' ? 1 : -1);
       state.setCurrentFloor(nextFloor);
     };
-    window.addEventListener('keydown', onFloorKeyDown);
-    return () => window.removeEventListener('keydown', onFloorKeyDown);
+    document.addEventListener('keydown', onFloorKeyDown, true);
+    return () => document.removeEventListener('keydown', onFloorKeyDown, true);
   }, [viewMode]);
 
   if (viewMode !== 'immersive') return null;
