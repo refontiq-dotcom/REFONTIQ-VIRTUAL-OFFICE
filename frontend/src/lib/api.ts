@@ -157,6 +157,9 @@ function normalizeMission(raw: Record<string, unknown>): Mission {
   const exitCode = value('exitCode', 'exit_code');
   return {
     id: String(raw.id ?? ''),
+    agentId: value('agentId', 'agent_id') == null ? undefined : String(value('agentId', 'agent_id')),
+    sessionId: value('sessionId', 'session_id') == null ? undefined : String(value('sessionId', 'session_id')),
+    lastTool: value('lastTool', 'last_tool') == null ? undefined : String(value('lastTool', 'last_tool')),
     project: String(raw.project ?? 'Projet inconnu'),
     projectPath: String(value('projectPath', 'project_path') ?? ''),
     department: String(raw.department ?? 'Non affecté'),

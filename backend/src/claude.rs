@@ -53,6 +53,8 @@ pub struct ObservedSession {
 #[serde(rename_all = "camelCase")]
 pub struct MissionState {
     pub id: String,
+    pub agent_id: Option<String>,
+    pub session_id: String,
     pub project: String,
     pub project_path: String,
     pub instruction: String,
@@ -61,6 +63,8 @@ pub struct MissionState {
     pub created_at: String,
     pub ended_at: Option<String>,
     pub exit_code: Option<i32>,
+    /// Outil en cours (le dernier appelé).
+    pub last_tool: Option<String>,
     /// Derniers outils observés dans la sortie stream-json.
     pub tools_used: Vec<String>,
     /// Sortie récente (bornée à la taille max ci-dessous).
@@ -256,6 +260,7 @@ impl ClaudeBridge {
         department: &str,
         instruction: &str,
         permission_mode: &str,
+        agent_id: Option<&str>,
     ) -> Result<MissionState> {
         self.validate_project(project, project_path)?;
         if !PERMISSION_MODES.contains(&permission_mode) {
@@ -264,6 +269,8 @@ impl ClaudeBridge {
         let session_id = uuid::Uuid::new_v4().to_string();
         let state = MissionState {
             id: id.to_string(),
+            agent_id: agent_id.map(String::from),
+            session_id: session_id.clone(),
             project: project.to_string(),
             project_path: project_path.to_string(),
             instruction: instruction.to_string(),
@@ -272,6 +279,7 @@ impl ClaudeBridge {
             created_at: OfficeEvent::timestamp(),
             ended_at: None,
             exit_code: None,
+            last_tool: None,
             tools_used: Vec::new(),
             recent_output: Vec::new(),
         };
@@ -287,6 +295,8 @@ impl ClaudeBridge {
             created_at: state.created_at.clone(),
             ended_at: None,
             exit_code: None,
+            agent_id: state.agent_id.clone(),
+            session_id: Some(session_id.clone()),
         };
         self.db.insert_mission(&row)?;
         let auth = crate::db::AuthorizationRow {
@@ -488,6 +498,9 @@ impl ClaudeBridge {
         for name in tools {
             if !ms.tools_used.contains(&name) {
                 ms.tools_used.push(name.clone());
+            }
+            if ms.last_tool.as_deref() != Some(name.as_str()) {
+                ms.last_tool = Some(name.clone());
                 self.events.publish(OfficeEvent::ToolUsed {
                     mission_id: id.to_string(),
                     tool: name,

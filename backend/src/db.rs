@@ -29,6 +29,8 @@ pub struct MissionRow {
     pub created_at: String,
     pub ended_at: Option<String>,
     pub exit_code: Option<i64>,
+    pub agent_id: Option<String>,
+    pub session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -90,6 +92,17 @@ impl Db {
             CREATE INDEX IF NOT EXISTS idx_missions_status ON missions(status);
             ",
         )?;
+        // Bases créées avant le lien mission-agent : ajout des colonnes.
+        for column in ["agent_id", "session_id"] {
+            let present: bool = conn.query_row(
+                "SELECT COUNT(*) > 0 FROM pragma_table_info('missions') WHERE name = ?1",
+                params![column],
+                |r| r.get(0),
+            )?;
+            if !present {
+                conn.execute_batch(&format!("ALTER TABLE missions ADD COLUMN {column} TEXT"))?;
+            }
+        }
         Ok(())
     }
 
@@ -102,7 +115,7 @@ impl Db {
     pub fn insert_mission(&self, m: &MissionRow) -> Result<()> {
         let c = self.lock()?;
         c.execute(
-            "INSERT OR REPLACE INTO missions VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            "INSERT OR REPLACE INTO missions (id,project,department,instruction,permission_mode,status,created_at,ended_at,exit_code,agent_id,session_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![
                 m.id,
                 m.project,
@@ -113,6 +126,8 @@ impl Db {
                 m.created_at,
                 m.ended_at,
                 m.exit_code,
+                m.agent_id,
+                m.session_id,
             ],
         )?;
         Ok(())
@@ -120,7 +135,7 @@ impl Db {
 
     pub fn list_missions(&self) -> Result<Vec<MissionRow>> {
         let c = self.lock()?;
-        let mut st = c.prepare("SELECT id,project,department,instruction,permission_mode,status,created_at,ended_at,exit_code FROM missions ORDER BY created_at DESC")?;
+        let mut st = c.prepare("SELECT id,project,department,instruction,permission_mode,status,created_at,ended_at,exit_code,agent_id,session_id FROM missions ORDER BY created_at DESC")?;
         let rows = st
             .query_map([], |r| {
                 Ok(MissionRow {
@@ -133,6 +148,8 @@ impl Db {
                     created_at: r.get(6)?,
                     ended_at: r.get(7)?,
                     exit_code: r.get(8)?,
+                    agent_id: r.get(9)?,
+                    session_id: r.get(10)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -214,11 +231,35 @@ mod tests {
             created_at: now.into(),
             ended_at: None,
             exit_code: None,
+            agent_id: Some("agent-dev".into()),
+            session_id: Some("s-1".into()),
         };
         db.insert_mission(&m).unwrap();
         let list = db.list_missions().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].project, "saas");
+        assert_eq!(list[0].agent_id.as_deref(), Some("agent-dev"));
+        assert_eq!(list[0].session_id.as_deref(), Some("s-1"));
+    }
+
+    #[test]
+    fn ancienne_base_migree_sans_perte() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = Connection::open(tmp.path().join("office.db")).unwrap();
+        old.execute_batch(
+            "CREATE TABLE missions (id TEXT PRIMARY KEY, project TEXT NOT NULL,
+             department TEXT NOT NULL, instruction TEXT NOT NULL,
+             permission_mode TEXT NOT NULL, status TEXT NOT NULL,
+             created_at TEXT NOT NULL, ended_at TEXT, exit_code INTEGER);
+             INSERT INTO missions VALUES ('v','p','d','i','plan','terminee','t',NULL,0);",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            let list = Db::open(tmp.path()).unwrap().list_missions().unwrap();
+            assert_eq!(list.len(), 1);
+            assert!(list[0].agent_id.is_none() && list[0].session_id.is_none());
+        }
     }
 
     #[test]
@@ -236,6 +277,8 @@ mod tests {
                 created_at: "2026-12-31T00:00:00Z".into(),
                 ended_at: None,
                 exit_code: None,
+                agent_id: None,
+                session_id: None,
             })
             .unwrap();
         }

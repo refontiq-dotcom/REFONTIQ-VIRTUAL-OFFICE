@@ -42,6 +42,9 @@ export type AgentState =
 /** Mission lancée depuis l'interface */
 export interface Mission {
   id: string;
+  agentId?: string;
+  sessionId?: string;
+  lastTool?: string;
   project: string;
   projectPath: string;
   department: string;
@@ -97,6 +100,7 @@ interface OfficeState {
   notifications: Array<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }>;
   missionDraftOpen: boolean;
   missionDraftDepartment: string;
+  missionDraftAgentId: string;
 }
 
 interface OfficeActions {
@@ -112,7 +116,7 @@ interface OfficeActions {
   setProjects: (projects: Array<{ name: string; path: string }>) => void;
   setViewMode: (mode: 'isometric' | 'immersive') => void;
   setSelectedAgentId: (id: string | null) => void;
-  openMissionDraft: (department: string) => void;
+  openMissionDraft: (department: string, agentId: string) => void;
   closeMissionDraft: () => void;
   addNotification: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   removeNotification: (id: string) => void;
@@ -152,6 +156,7 @@ function makeStore() {
       notifications: [],
       missionDraftOpen: false,
       missionDraftDepartment: '',
+      missionDraftAgentId: '',
 
       setConnected: (v: boolean) => set({ connected: v }),
 
@@ -241,11 +246,11 @@ function makeStore() {
 
       // Ouvre le panneau de mission avec le département de l'agent sélectionné
       // pré-rempli, pour lancer une mission depuis la scène 3D.
-      openMissionDraft: (department: string) =>
-        set({ missionDraftOpen: true, missionDraftDepartment: department }),
+      openMissionDraft: (department: string, agentId: string) =>
+        set({ missionDraftOpen: true, missionDraftDepartment: department, missionDraftAgentId: agentId }),
 
       closeMissionDraft: () =>
-        set({ missionDraftOpen: false, missionDraftDepartment: '' }),
+        set({ missionDraftOpen: false, missionDraftDepartment: '', missionDraftAgentId: '' }),
 
       addNotification: (message: string, type = 'info') =>
         set((s: OfficeState) => ({
@@ -325,8 +330,37 @@ function makeStore() {
 
 export const useOfficeStore = makeStore();
 
+/** Reporte sur chaque personnage l'état de sa mission la plus récente. */
+export function applyMissions(agents: Map<string, Agent>, missions: Mission[]): Agent[] {
+  const latest = new Map<string, Mission>();
+  for (const m of missions) {
+    if (!m.agentId) continue;
+    const previous = latest.get(m.agentId);
+    if (!previous || m.createdAt > previous.createdAt) latest.set(m.agentId, m);
+  }
+  // La session d'une mission en cours est déjà représentée par son personnage.
+  const hidden = new Set(
+    [...latest.values()]
+      .filter((m) => (m.status === 'demarree' || m.status === 'en_cours') && agents.has(m.agentId!))
+      .map((m) => `agent-session-${m.sessionId}`),
+  );
+  return Array.from(agents.values())
+    .filter((a) => !hidden.has(a.id))
+    .map((a) => {
+      const m = latest.get(a.id);
+      if (!m || m.status === 'interrompue') return a;
+      const state: AgentState =
+        m.status === 'demarree' ? 'mission_received'
+        : m.status === 'en_cours' ? (m.lastTool ? 'tool_using' : 'active')
+        : m.status === 'terminee' ? 'completed'
+        : 'error';
+      return { ...a, state, lastTool: m.lastTool ?? a.lastTool, mission: m.instruction };
+    });
+}
+
 /** Hook pratique pour lire les agents comme un tableau (stabilisé via useMemo) */
 export function useAgents(): Agent[] {
   const agentsMap = useOfficeStore((s) => s.agents);
-  return useMemo(() => Array.from(agentsMap.values()), [agentsMap]);
+  const missions = useOfficeStore((s) => s.missions);
+  return useMemo(() => applyMissions(agentsMap, missions), [agentsMap, missions]);
 }

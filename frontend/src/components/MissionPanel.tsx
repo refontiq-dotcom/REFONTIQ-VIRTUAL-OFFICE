@@ -11,7 +11,7 @@ const MODES = [
 export function MissionPanel() {
   const {
     projects, departments, missions, notifications, connected,
-    missionDraftOpen, missionDraftDepartment, closeMissionDraft,
+    missionDraftOpen, missionDraftDepartment, missionDraftAgentId, closeMissionDraft, agents,
   } = useOfficeStore();
   const [open, setOpen] = useState(false);
   const [project, setProject] = useState('');
@@ -19,6 +19,7 @@ export function MissionPanel() {
   const [instruction, setInstruction] = useState('');
   const [mode, setMode] = useState('plan');
   const [sending, setSending] = useState(false);
+  const [agentId, setAgentId] = useState('');
   const notice = notifications.at(-1);
 
   /* eslint-disable react/set-state-in-effect */
@@ -26,8 +27,9 @@ export function MissionPanel() {
     if (!missionDraftOpen) return;
     setOpen(true);
     if (missionDraftDepartment) setDepartment(missionDraftDepartment);
+    setAgentId(missionDraftAgentId);
     closeMissionDraft();
-  }, [missionDraftOpen, missionDraftDepartment, closeMissionDraft]);
+  }, [missionDraftOpen, missionDraftDepartment, missionDraftAgentId, closeMissionDraft]);
   /* eslint-enable react/set-state-in-effect */
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export function MissionPanel() {
         department: department || departments[0]?.name || '',
         instruction: instruction.trim(),
         permission_mode: mode,
+        agent_id: agentId || undefined,
       });
 
       // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
@@ -106,6 +109,12 @@ export function MissionPanel() {
               {departments.map((d) => <option key={d.name}>{d.name}</option>)}
             </select>
           </label>
+          {agents.get(agentId) && (
+            <div className="mission-row">
+              <span>Agent : {agents.get(agentId)!.displayName}</span>
+              <button type="button" onClick={() => setAgentId('')}>Retirer</button>
+            </div>
+          )}
           <label>Permissions
             <select value={mode} onChange={(e) => setMode(e.target.value)}>
               {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}

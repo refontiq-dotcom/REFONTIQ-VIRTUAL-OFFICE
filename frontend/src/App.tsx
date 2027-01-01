@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { MissionPanel } from './components/MissionPanel';
-import { useOfficeStore } from './store';
+import { useAgents, useOfficeStore } from './store';
 import type { AgentState } from './store';
 import { api, createEventSocket, type OfficeEvent } from './lib/api';
 import { ImmersiveCrosshair, ImmersiveHUD } from './components/CameraController';
@@ -81,7 +81,10 @@ export function App() {
         case 'toolUsed': {
           const mission = store().missions.find((m) => m.id === ev.missionId);
           if (mission) {
-            store().updateMission(ev.missionId, { toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30) });
+            store().updateMission(ev.missionId, {
+              lastTool: ev.tool,
+              toolsUsed: [...new Set([...mission.toolsUsed, ev.tool])].slice(-30),
+            });
           }
           break;
         }
@@ -471,8 +474,9 @@ function MobileToolbar() {
 }
 
 function DetailPanel() {
-  const { selectedAgentId, agents, openMissionDraft } = useOfficeStore();
-  const agent = selectedAgentId ? agents.get(selectedAgentId) : null;
+  const { selectedAgentId, openMissionDraft } = useOfficeStore();
+  const agents = useAgents();
+  const agent = agents.find((a) => a.id === selectedAgentId);
 
   if (!agent) {
     return (
@@ -547,7 +551,7 @@ function DetailPanel() {
 
       <button
         type="button"
-        onClick={() => openMissionDraft(agent.department)}
+        onClick={() => openMissionDraft(agent.department, agent.id)}
         style={{
           marginTop: '14px',
           width: '100%',

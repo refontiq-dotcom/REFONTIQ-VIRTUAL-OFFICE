@@ -42,7 +42,9 @@ test('lance une mission depuis la scène 3D', async ({ page }) => {
 
   // 4. Lancement : le mock crée la mission et la diffuse par WebSocket ;
   //    le panneau l'affiche dans la liste des missions en cours.
+  const request = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/missions'));
   await launch.click();
+  expect((await request).postDataJSON().agent_id).toBeTruthy();
   await expect(panel.locator('.mission-row', { hasText: 'CivicSignal : Corriger le build' })).toBeVisible();
 
   // Notification de mission (événement `mission` du flux WS).
