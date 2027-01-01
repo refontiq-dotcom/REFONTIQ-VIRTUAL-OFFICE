@@ -17,6 +17,7 @@ export function App() {
     let ws: WebSocket | null = null;
     let reconnectTimer: number | undefined;
     let connectionTimer: number | undefined;
+    let watchdogTimer: number | undefined;
     const store = useOfficeStore.getState;
     const refreshMissions = () =>
       api.missions().then(({ live, historique }) => {
@@ -52,7 +53,7 @@ export function App() {
       const socket = createEventSocket(
         handleEvent,
         () => {
-          if (cancelled || ws !== socket) return;
+          if (cancelled) return;
           window.clearTimeout(connectionTimer);
           window.clearTimeout(reconnectTimer);
           reconnectTimer = undefined;
@@ -94,6 +95,14 @@ export function App() {
       }
     };
 
+    // Filet de sécurité : certains environnements interrompent une socket sans
+    // livrer immédiatement l'événement close. Le watchdog relance alors le flux.
+    watchdogTimer = window.setInterval(() => {
+      if (!cancelled && (!ws || ws.readyState === WebSocket.CLOSED)) {
+        scheduleReconnect();
+      }
+    }, 1000);
+
     async function load() {
       try {
         const [state, agents, sessions, depts] = await Promise.all([
@@ -133,6 +142,7 @@ export function App() {
       cancelled = true;
       window.clearTimeout(reconnectTimer);
       window.clearTimeout(connectionTimer);
+      window.clearInterval(watchdogTimer);
       ws?.close();
     };
   }, []);
