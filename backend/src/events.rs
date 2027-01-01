@@ -21,6 +21,7 @@ pub enum OfficeEvent {
     /// Cycle de vie d'une mission lancée par l'application.
     Mission {
         mission_id: String,
+        agent_id: Option<String>,
         project: String,
         status: String,
         message: Option<String>,
@@ -35,6 +36,7 @@ pub enum OfficeEvent {
     /// Outil identifié lors de l'exécution d'une mission.
     ToolUsed {
         mission_id: String,
+        agent_id: Option<String>,
         tool: String,
     },
 }

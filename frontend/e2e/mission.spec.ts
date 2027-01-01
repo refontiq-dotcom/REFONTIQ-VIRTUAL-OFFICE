@@ -42,9 +42,21 @@ test('lance une mission depuis la scène 3D', async ({ page }) => {
 
   // 4. Lancement : le mock crée la mission et la diffuse par WebSocket ;
   //    le panneau l'affiche dans la liste des missions en cours.
+  const creationResponse = page.waitForResponse((response) =>
+    response.url().endsWith('/api/missions') && response.request().method() === 'POST',
+  );
   await launch.click();
-  await expect(panel.locator('.mission-row', { hasText: 'CivicSignal : Corriger le build' })).toBeVisible();
+  expect((await creationResponse).ok()).toBeTruthy();
 
-  // Notification de mission (événement `mission` du flux WS).
-  await expect(page.locator('.mission-notice', { hasText: 'Mission CivicSignal : en cours' })).toBeVisible();
+  // L'événement WebSocket est transitoire : le vérifier avant les autres assertions.
+  await expect(page.locator('.mission-notice')).toContainText('Mission CivicSignal : en cours');
+
+  // Vérifier le contenu visible plutôt qu'une classe CSS interne au composant.
+  await expect(panel.getByText('CivicSignal : Corriger le build de production', { exact: true })).toBeVisible();
+
+  // L'identité de l'avatar est conservée de la fiche jusqu'à la mission créée.
+  const missions = await page.request.get(`http://127.0.0.1:${API_PORT}/api/missions`);
+  const payload = await missions.json();
+  expect(payload.live[0].agentId).toBe('agent-claude-dev');
+  await expect(page.getByText('Read', { exact: true })).toBeVisible();
 });

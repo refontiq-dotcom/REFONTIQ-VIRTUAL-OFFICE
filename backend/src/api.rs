@@ -138,6 +138,7 @@ pub async fn create_mission(
             &body.department,
             &body.instruction,
             &perm,
+            body.agent_id.as_deref(),
         )
         .await
     {

@@ -145,9 +145,9 @@ export function createEventSocket(
 
 export type OfficeEvent =
   | { type: 'agentState'; agentId: string; state: string; detail?: string }
-  | { type: 'mission'; missionId: string; project: string; status: string; message?: string }
+  | { type: 'mission'; missionId: string; agentId?: string; project: string; status: string; message?: string }
   | { type: 'session'; sessionId: string; name?: string; cwd?: string; status: string }
-  | { type: 'toolUsed'; missionId: string; tool: string }
+  | { type: 'toolUsed'; missionId: string; agentId?: string; tool: string }
   | { type: 'welcome'; message: string };
 
 /** Normalise les missions live (camelCase) et SQLite (snake_case) en un seul modèle UI. */
@@ -168,5 +168,6 @@ function normalizeMission(raw: Record<string, unknown>): Mission {
     exitCode: typeof exitCode === 'number' ? exitCode : undefined,
     toolsUsed: Array.isArray(raw.toolsUsed) ? raw.toolsUsed.map(String) : [],
     recentOutput: Array.isArray(raw.recentOutput) ? raw.recentOutput.map(String) : [],
+    agentId: value('agentId', 'agent_id') == null ? undefined : String(value('agentId', 'agent_id')),
   };
 }

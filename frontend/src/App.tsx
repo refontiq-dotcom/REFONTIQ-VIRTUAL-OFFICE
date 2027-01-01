@@ -83,12 +83,27 @@ export function App() {
           if (mission) {
             store().updateMission(ev.missionId, { toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30) });
           }
+          const agentId = ev.agentId ?? mission?.agentId;
+          if (agentId) store().updateAgentTool(agentId, ev.tool);
           break;
         }
-        case 'mission':
+        case 'mission': {
           refreshMissions();
+          const mission = store().missions.find((item) => item.id === ev.missionId);
+          const agentId = ev.agentId ?? mission?.agentId;
+          if (agentId) {
+            const state: AgentState = ['demarree', 'en_cours'].includes(ev.status)
+              ? 'active'
+              : ev.status === 'terminee'
+                ? 'completed'
+                : ['echec', 'erreur'].includes(ev.status)
+                  ? 'error'
+                  : 'available';
+            store().updateAgentState(agentId, state);
+          }
           store().addNotification(`Mission ${ev.project} : ${ev.status.replace('_', ' ')}`);
           break;
+        }
         case 'session':
           api.sessions().then(store().setSessions).catch(console.error);
           break;
@@ -547,7 +562,7 @@ function DetailPanel() {
 
       <button
         type="button"
-        onClick={() => openMissionDraft(agent.department)}
+        onClick={() => openMissionDraft(agent.department, agent.id)}
         style={{
           marginTop: '14px',
           width: '100%',
