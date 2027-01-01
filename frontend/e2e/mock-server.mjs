@@ -256,7 +256,11 @@ const server = http.createServer((req, res) => {
 
     // Point de contrôle dédié aux tests : coupe le flux WS (scénario de reconnexion).
     case url.pathname === '/__test/drop-ws' && req.method === 'POST':
-      for (const client of wss.clients) client.terminate();
+      // Fermer proprement le socket pour exercer le vrai cycle close → retry
+      // du navigateur, plutôt que de simuler une coupure TCP brutale non fiable.
+      for (const client of wss.clients) {
+        if (client.readyState === 1) client.close(1012, 'test reconnect');
+      }
       return json(200, { dropped: true });
 
     // Point de contrôle dédié aux tests : réinitialise l'état des missions.
