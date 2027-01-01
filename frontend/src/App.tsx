@@ -82,6 +82,7 @@ export function App() {
           const mission = store().missions.find((m) => m.id === ev.missionId);
           if (mission) {
             store().updateMission(ev.missionId, { toolsUsed: [...mission.toolsUsed, ev.tool].slice(-30) });
+            if (mission.agentId) store().updateAgentTool(mission.agentId, ev.tool);
           }
           break;
         }
@@ -547,7 +548,7 @@ function DetailPanel() {
 
       <button
         type="button"
-        onClick={() => openMissionDraft(agent.department)}
+        onClick={() => openMissionDraft(agent.department, agent.id)}
         style={{
           marginTop: '14px',
           width: '100%',
