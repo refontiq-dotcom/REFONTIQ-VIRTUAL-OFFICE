@@ -21,6 +21,7 @@ pub struct Db {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MissionRow {
     pub id: String,
+    pub agent_id: Option<String>,
     pub project: String,
     pub department: String,
     pub instruction: String,
@@ -65,6 +66,7 @@ impl Db {
             "
             CREATE TABLE IF NOT EXISTS missions (
                 id TEXT PRIMARY KEY,
+                agent_id TEXT,
                 project TEXT NOT NULL,
                 department TEXT NOT NULL,
                 instruction TEXT NOT NULL,
@@ -90,6 +92,15 @@ impl Db {
             CREATE INDEX IF NOT EXISTS idx_missions_status ON missions(status);
             ",
         )?;
+        // Migration rétrocompatible des bases créées avant l’association mission-agent.
+        let has_agent_id = {
+            let mut statement = conn.prepare("PRAGMA table_info(missions)")?;
+            let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
+            columns.filter_map(Result::ok).any(|name| name == "agent_id")
+        };
+        if !has_agent_id {
+            conn.execute("ALTER TABLE missions ADD COLUMN agent_id TEXT", [])?;
+        }
         Ok(())
     }
 
@@ -102,7 +113,7 @@ impl Db {
     pub fn insert_mission(&self, m: &MissionRow) -> Result<()> {
         let c = self.lock()?;
         c.execute(
-            "INSERT OR REPLACE INTO missions VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            "INSERT OR REPLACE INTO missions (id,project,department,instruction,permission_mode,status,created_at,ended_at,exit_code,agent_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![
                 m.id,
                 m.project,
@@ -113,6 +124,7 @@ impl Db {
                 m.created_at,
                 m.ended_at,
                 m.exit_code,
+                m.agent_id,
             ],
         )?;
         Ok(())
@@ -120,7 +132,7 @@ impl Db {
 
     pub fn list_missions(&self) -> Result<Vec<MissionRow>> {
         let c = self.lock()?;
-        let mut st = c.prepare("SELECT id,project,department,instruction,permission_mode,status,created_at,ended_at,exit_code FROM missions ORDER BY created_at DESC")?;
+        let mut st = c.prepare("SELECT id,project,department,instruction,permission_mode,status,created_at,ended_at,exit_code,agent_id FROM missions ORDER BY created_at DESC")?;
         let rows = st
             .query_map([], |r| {
                 Ok(MissionRow {
@@ -133,6 +145,7 @@ impl Db {
                     created_at: r.get(6)?,
                     ended_at: r.get(7)?,
                     exit_code: r.get(8)?,
+                    agent_id: r.get(9)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -194,6 +207,7 @@ mod tests {
         let now = "2026-12-31T00:00:00Z";
         let m = MissionRow {
             id: "m-1".into(),
+            agent_id: Some("agent-1".into()),
             project: "saas".into(),
             department: "Développement logiciel".into(),
             instruction: "Ajouter une route".into(),
