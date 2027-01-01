@@ -47,4 +47,10 @@ test('lance une mission depuis la scène 3D', async ({ page }) => {
 
   // Notification de mission (événement `mission` du flux WS).
   await expect(page.locator('.mission-notice', { hasText: 'Mission CivicSignal : en cours' })).toBeVisible();
+
+  // L'identité de l'avatar est conservée de la fiche jusqu'à la mission créée.
+  const missions = await page.request.get(`http://127.0.0.1:${API_PORT}/api/missions`);
+  const payload = await missions.json();
+  expect(payload.live[0].agentId).toBe('agent-claude-dev');
+  await expect(page.getByText('Read', { exact: true })).toBeVisible();
 });
