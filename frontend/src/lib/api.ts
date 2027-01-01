@@ -145,7 +145,7 @@ export function createEventSocket(
 
 export type OfficeEvent =
   | { type: 'agentState'; agentId: string; state: string; detail?: string }
-  | { type: 'mission'; missionId: string; project: string; status: string; message?: string }
+  | { type: 'mission'; missionId: string; agentId?: string; project: string; status: string; message?: string }
   | { type: 'session'; sessionId: string; name?: string; cwd?: string; status: string }
   | { type: 'toolUsed'; missionId: string; agentId?: string; tool: string }
   | { type: 'welcome'; message: string };
