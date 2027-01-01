@@ -109,7 +109,7 @@ function AgentCharacter({ agent, deskPosition }: { agent: Agent; deskPosition: V
       const start = getMeetingPosition(agent);
       root.current.position.set(start[0], start[1], start[2]);
     }
-  }, [agent.state, agent.department]);
+  }, [agent.state, agent.department, agent]);
 
   useFrame((_, delta) => {
     if (!root.current) return;

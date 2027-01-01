@@ -61,11 +61,19 @@ export function ImmersiveControls() {
     velocityRef.current.x = moveX * speed * delta;
     velocityRef.current.z = moveZ * speed * delta;
 
+    // Le pilotage de `camera` ici est le pattern canonique de React Three Fiber :
+    // `camera` est un objet persistant retourné par `useThree()`, et sa mutation
+    // à l'intérieur de `useFrame` est la méthode recommandée. Le linter s'alarme
+    // à tort d'une mutation de valeur de hook : on lève l'avertissement de façon
+    // ciblée, les deux règles `react(immutability)` ne s'appliquant pas à un
+    // objet THREE géré par le moteur de rendu.
+    // eslint-disable-next-line react/immutability, react/immutability
     camera.position.x += velocityRef.current.x;
     camera.position.z += velocityRef.current.z;
     camera.position.y = 1.7; // Hauteur fixe
 
     // Rotation caméra
+    // eslint-disable-next-line react/immutability, react/immutability
     camera.rotation.y = yawRef.current;
     camera.rotation.x = pitchRef.current;
   });
