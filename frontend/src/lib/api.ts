@@ -123,6 +123,11 @@ export function createEventSocket(
       // ignore malformed
     }
   };
+  // Certains serveurs/proxies signalent une rupture par `error` avant `close`.
+  // Fermer explicitement le socket garantit le déclenchement du cycle de reconnexion.
+  ws.onerror = () => {
+    if (ws.readyState < WebSocket.CLOSING) ws.close();
+  };
   ws.onclose = () => onClose?.();
   return ws;
 }
