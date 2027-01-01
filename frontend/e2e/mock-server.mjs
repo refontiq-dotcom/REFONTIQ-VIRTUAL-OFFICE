@@ -199,6 +199,7 @@ const server = http.createServer((req, res) => {
           department: String(body.department ?? DEPARTMENTS[0]),
           instruction: String(body.instruction ?? ''),
           permissionMode: String(body.permission_mode ?? 'manual'),
+          agentId: body.agent_id ? String(body.agent_id) : undefined,
           status: 'en_cours',
           createdAt: new Date().toISOString(),
           toolsUsed: [],
@@ -212,7 +213,7 @@ const server = http.createServer((req, res) => {
           status: mission.status,
           message: 'mission démarrée (mock)',
         });
-        broadcast({ type: 'toolUsed', missionId: mission.id, tool: 'Read' });
+        setTimeout(() => broadcast({ type: 'toolUsed', missionId: mission.id, tool: 'Read' }), 200);
         json(200, { id: mission.id, status: mission.status, note: 'mission démarrée (mock)' });
       });
       return;
