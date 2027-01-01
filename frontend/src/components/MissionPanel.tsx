@@ -11,7 +11,7 @@ const MODES = [
 export function MissionPanel() {
   const {
     projects, departments, missions, notifications, connected,
-    missionDraftOpen, missionDraftDepartment, closeMissionDraft,
+    missionDraftOpen, missionDraftDepartment, missionDraftAgentId, closeMissionDraft,
   } = useOfficeStore();
   const [open, setOpen] = useState(false);
   const [project, setProject] = useState('');
@@ -47,6 +47,7 @@ export function MissionPanel() {
         department: department || departments[0]?.name || '',
         instruction: instruction.trim(),
         permission_mode: mode,
+        agent_id: missionDraftAgentId || undefined,
       });
 
       // Le POST peut réussir avant que la lecture /missions ne reflète la mission.
@@ -80,6 +81,7 @@ export function MissionPanel() {
           createdAt: new Date().toISOString(),
           toolsUsed: [],
           recentOutput: [],
+          agentId: missionDraftAgentId || undefined,
         });
       }
       setInstruction('');
