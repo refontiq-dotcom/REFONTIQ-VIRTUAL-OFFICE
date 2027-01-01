@@ -53,6 +53,7 @@ pub struct ObservedSession {
 #[serde(rename_all = "camelCase")]
 pub struct MissionState {
     pub id: String,
+    pub agent_id: Option<String>,
     pub project: String,
     pub project_path: String,
     pub instruction: String,
@@ -256,6 +257,7 @@ impl ClaudeBridge {
         department: &str,
         instruction: &str,
         permission_mode: &str,
+        agent_id: Option<&str>,
     ) -> Result<MissionState> {
         self.validate_project(project, project_path)?;
         if !PERMISSION_MODES.contains(&permission_mode) {
@@ -264,6 +266,7 @@ impl ClaudeBridge {
         let session_id = uuid::Uuid::new_v4().to_string();
         let state = MissionState {
             id: id.to_string(),
+            agent_id: agent_id.map(str::to_string),
             project: project.to_string(),
             project_path: project_path.to_string(),
             instruction: instruction.to_string(),
