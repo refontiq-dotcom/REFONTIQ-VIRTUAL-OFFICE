@@ -65,19 +65,6 @@ export function ImmersiveControls() {
   useEffect(() => {
     const canvas = gl.domElement;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'PageUp' || event.code === 'PageDown') {
-        event.preventDefault();
-        const state = useImmersiveStore.getState();
-        const nextFloor = state.currentFloor + (event.code === 'PageUp' ? 1 : -1);
-        const clampedFloor = Math.max(0, Math.min(FLOOR_COUNT - 1, nextFloor));
-        if (clampedFloor !== state.currentFloor) {
-          state.setCurrentFloor(clampedFloor);
-          camera.position.y = clampedFloor * FLOOR_HEIGHT + state.height;
-          state.setVelocity({ x: 0, y: 0, z: 0 });
-        }
-        return;
-      }
-
       if (event.code === 'Escape') {
         if (document.pointerLockElement) document.exitPointerLock();
         useImmersiveStore.getState().setShowHelp(true);
@@ -133,6 +120,15 @@ export function ImmersiveControls() {
       keysRef.current.clear();
     };
   }, [camera, gl.domElement, viewMode]);
+
+  const currentFloor = useImmersiveStore((state) => state.currentFloor);
+  const eyeHeight = useImmersiveStore((state) => state.height);
+
+  useEffect(() => {
+    if (viewMode !== 'immersive') return;
+    camera.position.y = currentFloor * FLOOR_HEIGHT + eyeHeight;
+    useImmersiveStore.getState().setVelocity({ x: 0, y: 0, z: 0 });
+  }, [camera, currentFloor, eyeHeight, viewMode]);
 
   useEffect(() => {
     if (viewMode !== 'immersive') {
@@ -263,6 +259,19 @@ export function ImmersiveHUD() {
   const viewMode = useOfficeStore((state) => state.viewMode);
   const { pointerLocked, speedMultiplier, height, showHelp, setShowHelp, currentFloor, velocity } =
     useImmersiveStore();
+  useEffect(() => {
+    if (viewMode !== 'immersive') return;
+    const onFloorKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'PageUp' && event.code !== 'PageDown') return;
+      event.preventDefault();
+      const state = useImmersiveStore.getState();
+      const nextFloor = state.currentFloor + (event.code === 'PageUp' ? 1 : -1);
+      state.setCurrentFloor(nextFloor);
+    };
+    window.addEventListener('keydown', onFloorKeyDown);
+    return () => window.removeEventListener('keydown', onFloorKeyDown);
+  }, [viewMode]);
+
   if (viewMode !== 'immersive') return null;
 
   const floorNames = ['RDC', 'Étage 1', 'Étage 2', 'Étage 3'];
