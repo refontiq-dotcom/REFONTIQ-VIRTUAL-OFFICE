@@ -226,7 +226,8 @@ mod tests {
             let conn = db.lock().unwrap();
             let mut statement = conn.prepare("PRAGMA table_info(missions)").unwrap();
             let rows = statement.query_map([], |row| row.get::<_, String>(1)).unwrap();
-            rows.collect::<rusqlite::Result<Vec<_>>>().unwrap()
+            let values = rows.collect::<rusqlite::Result<Vec<_>>>().unwrap();
+            values
         };
         assert!(columns.iter().any(|column| column == "agent_id"));
     }
