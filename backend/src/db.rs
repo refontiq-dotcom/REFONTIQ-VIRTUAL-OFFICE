@@ -96,7 +96,8 @@ impl Db {
         let has_agent_id = {
             let mut statement = conn.prepare("PRAGMA table_info(missions)")?;
             let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
-            columns.filter_map(|column| column.ok()).any(|name| name == "agent_id")
+            let found = columns.filter_map(|column| column.ok()).any(|name| name == "agent_id");
+            found
         };
         if !has_agent_id {
             conn.execute("ALTER TABLE missions ADD COLUMN agent_id TEXT", [])?;
