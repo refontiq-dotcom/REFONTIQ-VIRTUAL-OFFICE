@@ -9,6 +9,9 @@ backend/data/*.db-*
 .env
 .env.*
 
+# Configuration locale du backend (chemins de machine, jamais à committer)
+backend/office.json
+
 # Logs et artefacts locaux
 *.log
 frontend/dist/

@@ -290,29 +290,89 @@ function SidePanel() {
 }
 
 function MainArea() {
-  const { agents, missions, sessions, connected } = useOfficeStore();
+  const { agents, missions, sessions, connected, setSelectedAgentId } = useOfficeStore();
   const agentList = Array.from(agents.values());
   const working = agentList.filter((agent) => ['active', 'tool_using'].includes(agent.state)).length;
   const errors = agentList.filter((agent) => agent.state === 'error').length;
   const runningMissions = missions.filter((mission) => ['demarree', 'en_cours'].includes(mission.status)).length;
   const recentMissions = missions.slice(0, 4);
 
+  // Helpers pour la navigation intelligente
+  const firstWorkingAgent = agentList.find((a) => ['active', 'tool_using'].includes(a.state));
+  const firstErrorAgent = agentList.find((a) => a.state === 'error');
+  const firstAgent = agentList[0];
+
+  // Carte : Agents totaux → sélectionne le premier agent (ou ouvre la vue liste)
+  const handleAgentsClick = () => {
+    if (firstAgent) {
+      setSelectedAgentId(firstAgent.id);
+    }
+  };
+
+  // Carte : En activité → sélectionne le premier agent actif/occupé
+  const handleWorkingClick = () => {
+    if (firstWorkingAgent) {
+      setSelectedAgentId(firstWorkingAgent.id);
+    } else if (firstAgent) {
+      // Fallback : premier agent dispo
+      setSelectedAgentId(firstAgent.id);
+    }
+  };
+
+  // Carte : Missions actives → bascule vers le panneau Missions (existant en bas à droite)
+  const handleMissionsClick = () => {
+    // Le panneau MissionPanel est déjà accessible via le toggle en bas à droite.
+    // On force le focus visuel en scrollant ou en sélectionnant une mission si besoin.
+    const panelToggle = document.querySelector('.mission-panel button[aria-expanded="false"]') as HTMLElement;
+    panelToggle?.click();
+  };
+
+  // Carte : Alertes → sélectionne le premier agent en erreur, ou montre les notifications
+  const handleAlertsClick = () => {
+    if (firstErrorAgent) {
+      setSelectedAgentId(firstErrorAgent.id);
+    }
+    // Si pas d'erreur, le panneau de détail montrera "pas d'alerte" (état vide géré)
+  };
+
   return (
     <main className="office-main-area">
       <section className="office-dashboard" aria-label="Tableau de bord de l'entreprise virtuelle">
         <div className="office-dashboard-metrics">
-          <div className="office-metric">
+          <button
+            type="button"
+            className="office-metric"
+            onClick={handleAgentsClick}
+            aria-label={`Voir les ${agentList.length} agents — cliquez pour sélectionner le premier`}
+          >
             <span>Agents</span><strong>{agentList.length}</strong>
-          </div>
-          <div className="office-metric">
+          </button>
+          <button
+            type="button"
+            className="office-metric"
+            onClick={handleWorkingClick}
+            aria-label={`Voir les ${working} agents en activité — cliquez pour sélectionner le premier actif`}
+            disabled={working === 0}
+          >
             <span>En activité</span><strong>{working}</strong>
-          </div>
-          <div className="office-metric">
+          </button>
+          <button
+            type="button"
+            className="office-metric"
+            onClick={handleMissionsClick}
+            aria-label={`Voir les ${runningMissions} missions actives — cliquez pour ouvrir le panneau missions`}
+          >
             <span>Missions actives</span><strong>{runningMissions}</strong>
-          </div>
-          <div className="office-metric">
+          </button>
+          <button
+            type="button"
+            className="office-metric"
+            onClick={handleAlertsClick}
+            aria-label={`Voir les ${errors} alertes — cliquez pour sélectionner l'agent en erreur`}
+            disabled={errors === 0}
+          >
             <span>Alertes</span><strong className={errors ? 'has-alerts' : ''}>{errors}</strong>
-          </div>
+          </button>
         </div>
         <div className="office-dashboard-activity">
           <div className="office-dashboard-heading">

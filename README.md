@@ -10,6 +10,21 @@ Connecter votre environnement Claude Code existant (VS Code, sessions actives, p
 - Les missions = lancées depuis l'interface, suivies en direct
 - La collaboration = rapprochement physique des personnages
 
+## 📋 État du projet
+
+| Aspect | Statut |
+|--------|--------|
+| Version | **0.5.0** (Phase 4 : Synchronisation temps réel — Décembre 2026) |
+| Backend | Rust/Axum/Tokio — SQLite + WebSocket — ✅ Tests `cargo test` |
+| Frontend | React 19 + Three.js + R3F + Zustand — ✅ Build Vite 8 + Oxlint |
+| Architecture 3D | Personnages articulés, bâtiment 4 étages / 8 départements — ✅ Refonte livrée |
+| Code-splitting | Chunk `vendor-three` (752 kB / 189 kB gz) — ✅ Lazy loading scène |
+| Tests E2E | Playwright (5 scénarios : observation, mission, interruption, reconnexion) — ✅ CI |
+| Mobile | Interface responsive prête — ⏳ Relais authentifié en attente |
+| CI/CD | GitHub Actions (frontend build+lint, backend tests, E2E) — ✅ Actif |
+
+Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique détaillé.
+
 ## 🏗️ Architecture
 
 ```
@@ -27,6 +42,13 @@ Connecter votre environnement Claude Code existant (VS Code, sessions actives, p
             │  JSONL + reg  │           │  stream-json  │           │  MCP servers  │
             └───────────────┘           └───────────────┘           └───────────────┘
 ```
+
+### Flux de données (Phase 4)
+
+1. **Backend** scanne `~/.claude/sessions/*.json` (registre live) + `tail -F` des journaux JSONL
+2. **Mapping auto** : sessions VS Code → agents 3D via `syncSessionsToAgents()` (Zustand)
+3. **WebSocket** : événements `session` → synchronisation immédiate des états agents
+4. **Nouvelle session** : mission lancée crée session distincte observée automatiquement
 
 ## 🚀 Démarrage rapide (Windows)
 
@@ -98,12 +120,20 @@ npx serve dist -p 5173
 3. Le backend lance : `claude -p --output-format stream-json --verbose`
 4. Suivez en temps réel : outils, sortie, statut
 
+### Depuis la scène 3D (nouveau)
+
+1. Cliquez sur un agent dans la scène 3D
+2. Panneau de détail → bouton **« Lancer une mission pour <agent> »**
+3. Formulaire pré-rempli avec le département de l'agent
+4. Renseignez projet + instruction + permissions → Lancer
+
 ### Modes caméra
 
 | Mode | Contrôles | Usage |
 |------|-----------|-------|
 | **Isométrique** | Souris : orbite, zoom, pan | Vue d'ensemble stratégique |
 | **Immersive** | WASD + souris (clic pour pointer lock) | Navigation à hauteur humaine, suivre un agent |
+| **Mobile** | Touch : orbite, pinch zoom, pan | Navigateur téléphone/tablette |
 
 ## 🔧 Configuration
 
@@ -142,6 +172,8 @@ $env:VITE_API_BASE = "http://127.0.0.1:8787/api"
 - **Filtrage local** : en-têtes `Host` et `Origin` étrangers refusés
 - **Modes de permission** : `manual`, `plan`, `acceptEdits` uniquement
 - **Audit trail** : Table `authorizations` en SQLite pour chaque lancement
+
+> ⚠️ **Mobile** : L'interface est responsive, mais le backend **ne doit pas** être exposé directement. Voir [docs/MOBILE-ACCESS.md](docs/MOBILE-ACCESS.md) pour l'architecture relais sécurisée.
 
 ## 📡 API Principale
 
@@ -188,25 +220,31 @@ REFONTIQ-VIRTUAL-OFFICE/
 │
 ├── frontend/                   # React/TypeScript/Vite
 │   ├── package.json
-│   ├── vite.config.ts
+│   ├── vite.config.ts          # Code-split vendor-three
 │   ├── index.html
 │   ├── src/
 │   │   ├── main.tsx            # Entrée React
-│   │   ├── App.tsx             # App principale (Canvas + UI)
+│   │   ├── App.tsx             # App principale (Canvas + UI + sync)
 │   │   ├── index.css           # Thème sombre
-│   │   ├── store/index.ts      # Zustand (état global)
-│   │   ├── lib/api.ts          # Client REST + WebSocket
+│   │   ├── store/index.ts      # Zustand (état global + sync Phase 4)
+│   │   ├── lib/api.ts          # Client REST + WebSocket auto-reconnect
 │   │   └── components/
 │   │       ├── OfficeBuilding.tsx    # Bâtiment 4 étages, 8 départements
-│   │       ├── AgentCharacters.tsx   # Personnages + animations
-│   │       └── CameraController.tsx  # Dual-mode caméra
-│   └── dist/                   # Build production
+│   │       ├── AgentCharacters.tsx   # Personnages articulés + animations
+│   │       ├── CameraController.tsx  # Dual-mode + ImmersiveControls
+│   │       ├── Scene.tsx             # Canvas R3F + lazy loading
+│   │       └── MissionPanel.tsx      # Formulaire mission (draft + launch)
+│   ├── dist/                   # Build production (code-split)
+│   └── e2e/                    # Tests Playwright (5 specs + mock server)
 │
 ├── docs/
+│   ├── 3D-REFONTE.md           # Livraison personnages articulés + bâtiment
+│   └── MOBILE-ACCESS.md        # Architecture relais mobile sécurisé
 │
+├── .github/workflows/ci.yml    # CI : build, lint, test, E2E
 ├── README.md                   # Ce fichier
-├── CHANGELOG.md                # Historique des versions
-└── LICENSE
+├── CHANGELOG.md                # Historique versions (Keep a Changelog)
+└── LICENSE                     # MIT
 ```
 
 ## 🧪 Tests
@@ -225,8 +263,18 @@ cargo test -- --nocapture     # Avec sorties
 cd frontend
 npm run dev                   # Serveur dev
 # Puis dans un autre terminal:
-npx playwright test           # Tests E2E (à créer)
+npx playwright test           # Tests E2E (5 scénarios, ~28s)
+npx playwright show-report    # Rapport HTML
 ```
+
+### Scénarios E2E couverts
+
+| Spec | Description |
+|------|-------------|
+| `observation` | Chargement, WS connecté, dashboard, sélection département → panneau agent |
+| `mission` | Parcours « lancer mission depuis scène 3D » (bouton → formulaire pré-rempli → lancement) |
+| `interruption` | Arrêt mission en cours → suppression ligne + notification |
+| `reconnexion` | Rupture WS (mock) → « Déconnecté » → rétablissement auto « Connecté » |
 
 ### Validation manuelle complète
 
@@ -247,6 +295,7 @@ npx playwright test           # Tests E2E (à créer)
 | Sessions non détectées | Redémarrer VS Code/Claude Code pour créer `~/.claude/sessions/*.json` |
 | Frontend blanc | Vérifier console navigateur (F12), `npm run build` puis `npx serve dist` |
 | WebSocket échoue | Backend doit tourner sur 127.0.0.1:8787, pare-feu local autorisé |
+| Lint Oxlint échoue | `cd frontend && npm run lint` — corriger les avertissements signalés |
 
 ## 📄 Licence
 
