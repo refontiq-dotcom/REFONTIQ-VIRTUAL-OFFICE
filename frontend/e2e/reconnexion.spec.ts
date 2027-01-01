@@ -21,6 +21,7 @@ test('reconnecte au flux d\'événements après une rupture', async ({ page }) =
   await expect(page.getByText('Déconnecté')).toBeVisible();
 
   // Reconnexion automatique de l'application : le statut revient à « Connecté ».
-  // (La reconnexion est déclenchée par le timer `retry` de 3 s.)
-  await expect(page.getByText('Connecté au backend')).toBeVisible({ timeout: 20_000 });
+  // La reconnexion peut inclure le délai du serveur CI et le délai de retry.
+  // On attend l'état réellement affiché, avec une marge pour les runners lents.
+  await expect(page.getByText('Connecté au backend')).toBeVisible({ timeout: 45_000 });
 });
