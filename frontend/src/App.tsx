@@ -26,10 +26,20 @@ export function App() {
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
       }).catch(console.error);
-    const retry = () => {
+    const scheduleReconnect = () => {
       if (cancelled) return;
       store().setConnected(false);
-      timer = window.setTimeout(load, 3000);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(connectSocket, 3000);
+    };
+
+    const connectSocket = () => {
+      if (cancelled) return;
+      ws = createEventSocket(
+        handleEvent,
+        () => store().setConnected(true),
+        scheduleReconnect,
+      );
     };
 
     const handleEvent = (ev: OfficeEvent) => {
@@ -74,10 +84,14 @@ export function App() {
         );
         await refreshMissions();
         if (cancelled) return;
-        ws = createEventSocket(handleEvent, () => store().setConnected(true), retry);
+        connectSocket();
       } catch (e) {
         console.error('Init failed', e);
-        retry();
+        if (!cancelled) {
+          store().setConnected(false);
+          window.clearTimeout(timer);
+          timer = window.setTimeout(load, 3000);
+        }
       }
     }
 
