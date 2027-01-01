@@ -114,16 +114,32 @@ export function createEventSocket(
   const ws = new WebSocket(
     API_BASE.replace('http', 'ws') + '/ws'
   );
-  ws.onopen = () => onOpen?.();
+  let closeNotified = false;
+  const notifyClose = () => {
+    if (closeNotified) return;
+    closeNotified = true;
+    onClose?.();
+  };
+
+  ws.onopen = () => {
+    closeNotified = false;
+    onOpen?.();
+  };
   ws.onmessage = (e) => {
     try {
       const ev = JSON.parse(e.data) as OfficeEvent;
       onMessage(ev);
     } catch {
-      // ignore malformed
+      // Ignore malformed server events without breaking the event stream.
     }
   };
-  ws.onclose = () => onClose?.();
+  // Certains navigateurs/proxies émettent error sans enchaîner rapidement
+  // sur close. Notifier immédiatement l'application, puis fermer le socket.
+  ws.onerror = () => {
+    notifyClose();
+    if (ws.readyState < WebSocket.CLOSING) ws.close();
+  };
+  ws.onclose = notifyClose;
   return ws;
 }
 

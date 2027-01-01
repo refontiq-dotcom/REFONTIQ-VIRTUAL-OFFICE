@@ -7,14 +7,11 @@ import { useOfficeStore } from '../store';
 
 export default function Scene() {
   const viewMode = useOfficeStore((s) => s.viewMode);
-  const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
-  const isImmersive = viewMode === 'immersive' && !isTouchDevice;
-  console.log('[Scene] viewMode =', viewMode, '| isImmersive =', isImmersive);
+  const isImmersive = viewMode === 'immersive';
   return (
     <Canvas
       camera={{ position: [60, 55, 70], fov: 45 }}
       className="office-canvas" style={{ touchAction: 'none', background: '#1a1a2e' }}
-      onCreated={({ gl }) => console.log('[R3F] Canvas created, gl:', !!gl)}
     >
       <PerspectiveCamera makeDefault position={[60, 55, 70]} />
       <ambientLight intensity={0.7} />

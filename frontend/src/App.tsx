@@ -15,7 +15,9 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     let ws: WebSocket | null = null;
-    let timer: number | undefined;
+    let reconnectTimer: number | undefined;
+    let connectionTimer: number | undefined;
+    let watchdogTimer: number | undefined;
     const store = useOfficeStore.getState;
     const refreshMissions = () =>
       api.missions().then(({ live, historique }) => {
@@ -26,10 +28,49 @@ export function App() {
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         );
       }).catch(console.error);
-    const retry = () => {
-      if (cancelled) return;
+
+    // Un seul timer de reconnexion peut être actif à la fois. Le délai de
+    // connexion évite également de rester bloqué sur un socket CONNECTING.
+    const scheduleReconnect = () => {
+      if (cancelled || reconnectTimer !== undefined) return;
       store().setConnected(false);
-      timer = window.setTimeout(load, 3000);
+      window.clearTimeout(connectionTimer);
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined;
+        connectSocket();
+      }, 3000);
+    };
+
+    const connectSocket = () => {
+      if (cancelled) return;
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+      window.clearTimeout(connectionTimer);
+
+      // Ferme toute ancienne instance avant de créer le nouveau flux.
+      if (ws && ws.readyState < WebSocket.CLOSING) ws.close();
+
+      const socket = createEventSocket(
+        handleEvent,
+        () => {
+          if (cancelled) return;
+          window.clearTimeout(connectionTimer);
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = undefined;
+          store().setConnected(true);
+        },
+        () => {
+          if (ws !== socket) return;
+          ws = null;
+          scheduleReconnect();
+        },
+      );
+      ws = socket;
+      connectionTimer = window.setTimeout(() => {
+        if (ws === socket && socket.readyState === WebSocket.CONNECTING) {
+          socket.close();
+        }
+      }, 8000);
     };
 
     const handleEvent = (ev: OfficeEvent) => {
@@ -54,6 +95,14 @@ export function App() {
       }
     };
 
+    // Filet de sécurité : certains environnements interrompent une socket sans
+    // livrer immédiatement l'événement close. Le watchdog relance alors le flux.
+    watchdogTimer = window.setInterval(() => {
+      if (!cancelled && (!ws || ws.readyState === WebSocket.CLOSED)) {
+        scheduleReconnect();
+      }
+    }, 1000);
+
     async function load() {
       try {
         const [state, agents, sessions, depts] = await Promise.all([
@@ -74,17 +123,26 @@ export function App() {
         );
         await refreshMissions();
         if (cancelled) return;
-        ws = createEventSocket(handleEvent, () => store().setConnected(true), retry);
+        connectSocket();
       } catch (e) {
         console.error('Init failed', e);
-        retry();
+        if (!cancelled) {
+          store().setConnected(false);
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = undefined;
+            load();
+          }, 3000);
+        }
       }
     }
 
     load();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(reconnectTimer);
+      window.clearTimeout(connectionTimer);
+      window.clearInterval(watchdogTimer);
       ws?.close();
     };
   }, []);
@@ -206,10 +264,7 @@ function SidePanel() {
             Isométrique
           </button>
           <button
-            onClick={() => {
-              console.log('[SidePanel] Clic Immersive → setViewMode(immersive)');
-              setViewMode('immersive');
-            }}
+            onClick={() => setViewMode('immersive')}
             style={{
               flex: 1,
               padding: '8px',
